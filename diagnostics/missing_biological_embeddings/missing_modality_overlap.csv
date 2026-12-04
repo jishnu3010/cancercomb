@@ -1,0 +1,4 @@
+Split,Total Samples,Both Modalities Missing,Only DTI Missing,Only Pathway Missing,Neither Modality Missing
+Training,100233,0,0,9917,90316
+Validation,77071,0,0,7730,69341
+Test,107650,283,5358,9984,92025

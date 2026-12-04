@@ -1,0 +1,102 @@
+NSC ID,Drug Name,In DTI Dataset,In Pathway Dataset,DTI Status,Pathway Status,Training Occurrences,Validation Occurrences,Test Occurrences
+740,Methotrexate,True,True,VALID,VALID,3227,1071,1181
+750,Busulfan,True,True,VALID,VALID,3337,1123,1188
+752,Thioguanine,True,True,VALID,VALID,0,4635,1248
+755,Mercaptopurine,True,True,VALID,VALID,0,0,5676
+762,Mechlorethamine hydrochloride,True,False,VALID,ABSENT,3287,1114,1210
+1390,Allopurinol,True,True,VALID,VALID,0,0,5762
+3053,Dactinomycin,True,True,VALID,VALID,3166,1094,1150
+3088,Chlorambucil,True,True,VALID,VALID,3506,1132,1250
+6396,Thiotepa,True,True,VALID,VALID,0,0,5643
+8806,Melphalan,True,True,VALID,VALID,3514,1133,1249
+9706,Triethylenemelamine,True,True,VALID,VALID,2955,1066,1100
+13875,Altretamine,True,True,VALID,VALID,0,0,5895
+14229,Quinacrine hydrochloride,True,True,VALID,VALID,0,4500,1239
+18509,Aminolevulinic acid hydrochloride,True,True,VALID,VALID,3379,1121,1160
+19893,Fluorouracil,True,True,VALID,VALID,0,0,5905
+24559,Plicamycin,True,True,VALID,VALID,3303,1078,1210
+25154,Pipobroman,True,True,VALID,VALID,3456,1130,1187
+26271,Cyclophosphamide,True,True,VALID,VALID,3411,1123,1219
+26980,Mitomycin,True,True,VALID,VALID,3316,1121,1236
+27640,Floxuridine,True,True,VALID,VALID,3435,1109,1212
+32065,Hydroxyurea,True,True,VALID,VALID,0,4571,1222
+34462,Uracil mustard,True,True,VALID,VALID,0,0,5885
+38721,Mitotane,True,True,VALID,VALID,3395,1120,1218
+45388,Dacarbazine,True,False,VALID,ABSENT,3446,1136,1253
+45923,Methoxsalen,True,True,VALID,VALID,0,0,5708
+49842,Vinblastine sulfate,True,True,VALID,VALID,3355,1097,1190
+63878,Cytarabine hydrochloride,True,True,VALID,VALID,0,4545,1221
+66847,Thalidomide,True,True,VALID,VALID,3332,1099,1208
+67574,Vincristine sulfate,True,True,VALID,VALID,3372,1096,1187
+71423,Megestrol acetate,True,True,VALID,VALID,0,4565,1253
+77213,Procarbazine hydrochloride,True,False,VALID,ABSENT,3362,1105,1091
+79037,Lomustine,True,True,VALID,VALID,3499,1121,1252
+82151,Daunorubicin hydrochloride,True,True,VALID,VALID,3427,1115,1246
+85998,Streptozocin,True,False,VALID,ABSENT,0,0,5718
+92859,Arsenic trioxide,True,False,VALID,ABSENT,0,4549,1224
+102816,Azacitidine,True,True,VALID,VALID,3385,1106,1207
+105014,Cladribine,True,True,VALID,VALID,3440,1117,1225
+109724,Ifosfamide,True,True,VALID,VALID,3413,1121,1203
+118218,2-Fluoro Ara-A,True,True,VALID,VALID,3369,1108,1228
+119875,Cisplatin,True,True,VALID,VALID,3489,1082,1215
+122758,Tretinoin,True,True,VALID,VALID,3441,1113,1228
+122819,Teniposide,True,True,VALID,VALID,0,0,5862
+123127,Doxorubicin hydrochloride,True,True,VALID,VALID,3026,1097,1156
+125066,Bleomycin sulfate,True,True,VALID,VALID,0,0,5800
+125973,Paclitaxel,True,True,VALID,VALID,0,4350,1174
+127716,Decitabine,True,True,VALID,VALID,3499,1130,1220
+138783,bendamustine hydrochloride,True,True,VALID,VALID,0,0,5709
+141540,Etoposide,True,True,VALID,VALID,0,0,5871
+169780,Dexrazoxane,True,True,VALID,VALID,0,4646,1249
+180973,Tamoxifen citrate,True,True,VALID,VALID,3406,1104,1229
+218321,Pentostatin,True,True,VALID,VALID,3388,1108,1205
+226080,Sirolimus,True,True,VALID,VALID,3433,1113,1218
+241240,Carboplatin,True,True,VALID,VALID,0,0,5751
+246131,Valrubicin,True,True,VALID,VALID,3045,1040,1104
+266046,Oxaliplatin,True,True,VALID,VALID,3374,1111,1216
+279836,Mitoxantrone,True,True,VALID,VALID,0,4586,1221
+296961,Amifostine,True,True,VALID,VALID,0,4518,1205
+362856,Temozolomide,True,True,VALID,VALID,0,0,5700
+369100,Imiquimod,True,True,VALID,VALID,3333,1123,1215
+409962,Carmustine,True,True,VALID,VALID,3307,1117,1218
+606869,Clofarabine,True,True,VALID,VALID,3428,1111,1168
+608210,Vinorelbine tartrate,True,True,VALID,VALID,0,4529,1219
+609699,Topotecan hydrochloride,True,True,VALID,VALID,3373,1113,1213
+613327,Gemcitabine hydrochloride,True,True,VALID,VALID,3363,1104,1219
+628503,Docetaxel,True,True,VALID,VALID,0,0,5569
+673596,7-Ethyl-10-hydroxycamptothecin,True,True,VALID,VALID,3416,1089,1206
+681239,Bortezomib,True,True,VALID,VALID,0,0,5048
+686673,Nelarabine,True,True,VALID,VALID,0,4529,1216
+698037,Pemetrexed Disodium,True,True,VALID,VALID,0,828,60
+701852,Vorinostat,True,True,VALID,VALID,3376,1105,1215
+702294,Estramustine phosphate sodium,True,True,VALID,VALID,3145,1057,1103
+712807,Capecitabine,True,True,VALID,VALID,0,4524,1222
+713563,Exemestane,True,True,VALID,VALID,3089,1133,1014
+715055,Gefitinib,True,True,VALID,VALID,3502,1189,1255
+718781,Erlotinib hydrochloride,True,True,VALID,VALID,0,4512,1233
+719276,Fulvestrant,True,True,VALID,VALID,3438,1121,1232
+719344,Anastrozole,True,True,VALID,VALID,0,0,5789
+719345,Letrozole,True,True,VALID,VALID,0,0,5758
+719627,Celecoxib,True,True,VALID,VALID,0,0,5770
+721517,Zoledronic acid,True,True,VALID,VALID,0,4598,1219
+732517,Dasatinib,True,True,VALID,VALID,3452,1115,1222
+733504,Everolimus,True,True,VALID,VALID,0,4582,1231
+737754,Pazopanib hydrochloride,True,True,VALID,VALID,3344,1189,1240
+743414,Imatinib mesylate,True,True,VALID,VALID,0,4540,1221
+745750,Lapatinib ditosylate,True,True,VALID,VALID,3454,1114,1222
+747599,Nilotinib,True,True,VALID,VALID,0,4510,1219
+747971,Sorafenib tosylate,True,True,VALID,VALID,3358,1096,1217
+747972,Lenalidomide,True,True,VALID,VALID,3505,1197,1252
+747973,Ixabepilone,True,True,VALID,VALID,0,0,5406
+747974,Raloxifene hydrochloride,True,True,VALID,VALID,2674,1019,1140
+749226,Abiraterone,True,True,VALID,VALID,3356,1187,1248
+750690,Sunitinib (free base),True,True,VALID,VALID,3475,1116,1238
+754143,Romidepsin,True,True,VALID,VALID,3391,1084,1218
+754230,pralatrexate,True,True,VALID,VALID,2744,981,971
+755986,Vismodegib,True,True,VALID,VALID,3397,1189,1252
+756645,Crizotinib,True,True,VALID,VALID,3328,1192,1252
+757441,Axitinib,True,True,VALID,VALID,0,4581,1247
+760766,Vandetanib,True,True,VALID,VALID,3399,1200,1257
+761431,vemurafenib,False,True,ABSENT,VALID,0,0,5641
+761432,Cabazitaxel,True,True,VALID,VALID,3231,1154,1198
+763371,Ruxolitinib,True,True,VALID,VALID,3400,1195,1255

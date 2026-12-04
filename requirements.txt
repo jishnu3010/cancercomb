@@ -1,0 +1,22 @@
+# Core Deep Learning & PyTorch Framework
+torch
+
+# Cheminformatics & Computational Chemistry
+rdkit==2025.09.4
+
+# Scientific Computing & Data Processing
+numpy
+pandas
+scipy
+scikit-learn
+h5py
+joblib
+openpyxl
+
+# Experiment Tracking & Logging
+wandb
+
+# Configuration, Utilities & Testing
+pyyaml
+tqdm
+pytest

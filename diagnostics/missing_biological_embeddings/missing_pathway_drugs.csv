@@ -1,0 +1,6 @@
+NSC ID,Drug Name,In DTI Dataset,In Pathway Dataset,DTI Status,Pathway Status,Training Occurrences,Validation Occurrences,Test Occurrences
+762,Mechlorethamine hydrochloride,True,False,VALID,ABSENT,3287,1114,1210
+45388,Dacarbazine,True,False,VALID,ABSENT,3446,1136,1253
+77213,Procarbazine hydrochloride,True,False,VALID,ABSENT,3362,1105,1091
+85998,Streptozocin,True,False,VALID,ABSENT,0,0,5718
+92859,Arsenic trioxide,True,False,VALID,ABSENT,0,4549,1224
