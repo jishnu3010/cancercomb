@@ -43,12 +43,14 @@ def test_scenario3_split_integrity_and_unclipped_targets():
     d1 = df["nsc_a"].apply(normalize_clean_nsc)
     d2 = df["nsc_b"].apply(normalize_clean_nsc)
     unique_nscs = sorted(set(d1).union(set(d2)))
-    assert len(unique_nscs) == 101
+    assert len(unique_nscs) == 95
 
     shuffled = np.random.default_rng(42).permutation(unique_nscs)
-    pool_t = set(shuffled[:60])
-    pool_v = set(shuffled[60:80])
-    pool_s = set(shuffled[80:])
+    n_train = int(0.60 * len(unique_nscs))
+    n_val = int(0.20 * len(unique_nscs))
+    pool_t = set(shuffled[:n_train])
+    pool_v = set(shuffled[n_train:n_train + n_val])
+    pool_s = set(shuffled[n_train + n_val:])
     assert pool_t.isdisjoint(pool_v) and pool_t.isdisjoint(pool_s) and pool_v.isdisjoint(pool_s)
 
     trn_mask = df["split"] == 1

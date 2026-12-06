@@ -18,7 +18,7 @@ from typing import Optional
 from config import load_config, RAW_FEATURE_STORE_PATH, get_scenario_split_path, get_scenario_scaler_path
 from dataset import DrugComboDataset, load_nci60_gex, load_precomputed_drug_features
 from cancercombo import CancerCombo
-from evaluate import build_checkpoint_metadata, validate_checkpoint_compatibility
+from evaluate import build_artifact_context, build_checkpoint_metadata, validate_checkpoint_compatibility
 from losses import CancerComboLoss
 from helpers import set_seed
 from logger import setup_logger
@@ -298,6 +298,20 @@ def run_training(
         f"-> '{scaler_save_path}' (+ descriptor_scaler.pkl & preprocessing_config.json)."
     )
 
+    artifact_context = build_artifact_context(
+        m_config,
+        scenario=scenario,
+        split_path=split_path,
+        train_nsc_ids=scenario_train_nscs,
+        feature_store_path=feature_store_path,
+        scaler_path=scaler_save_path,
+        dti_path="data/drug_target_embeddings_2048.xlsx",
+        pathway_path=pathway_path,
+        gex_path="data/features/NCI-60_landmark_gex.csv",
+        seed=t_config.seed,
+        fold=getattr(t_config, "fold", None),
+    )
+
     if max_samples is not None:
         train_df = train_df.head(max_samples)
         val_df = val_df.head(max(1, max_samples // 4))
@@ -440,7 +454,12 @@ def run_training(
             raise FileNotFoundError(f"Resume checkpoint not found at '{resume}'. Fail loudly.")
         logger.info(f"Resuming checkpoint state from '{resume}'...")
         ckpt = torch.load(resume, map_location=device, weights_only=False)
-        validate_checkpoint_compatibility(ckpt, m_config, checkpoint_path=resume)
+        validate_checkpoint_compatibility(
+            ckpt,
+            m_config,
+            checkpoint_path=resume,
+            expected_context=artifact_context,
+        )
         if "state_dict" in ckpt:
             s_dict = ckpt["state_dict"]
             pw_key = "drug_encoder.pathway_enc.net.0.weight"
@@ -575,7 +594,7 @@ def run_training(
         epoch_time = time.time() - epoch_start_time
         gpu_mem_mb = (torch.cuda.max_memory_allocated(device) / (1024 * 1024)) if torch.cuda.is_available() else 0.0
 
-        ckpt_meta = build_checkpoint_metadata(m_config, prep_config)
+        ckpt_meta = build_checkpoint_metadata(m_config, prep_config, artifact_context=artifact_context)
         if v_rmse < best_val_rmse:
             best_val_rmse = v_rmse
             best_val_loss = min(best_val_loss, val_loss)
@@ -673,7 +692,12 @@ def run_training(
     restored_metrics = {}
     if os.path.exists(best_ckpt_path):
         best_ckpt = torch.load(best_ckpt_path, map_location=device, weights_only=False)
-        validate_checkpoint_compatibility(best_ckpt, m_config, checkpoint_path=best_ckpt_path)
+        validate_checkpoint_compatibility(
+            best_ckpt,
+            m_config,
+            checkpoint_path=best_ckpt_path,
+            expected_context=artifact_context,
+        )
         net.load_state_dict(best_ckpt["state_dict"])
         restored_eval = _evaluate_validation(net, loss_fn, val_loader, device, calculate_metrics)
         restored_metrics = restored_eval["metrics"]

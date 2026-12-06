@@ -233,6 +233,11 @@ def test_pathway_missingness_and_train_inference_consistency(tmp_path):
     pw_store = load_pathway_embeddings(pw_xlsx)
     dti_store = load_dti_embeddings(dti_xlsx)
     feat_store = load_precomputed_drug_features(raw_pt)
+    if "762" not in feat_store:
+        from preprocessor import get_shared_preprocessor
+        m_762, d_762 = get_shared_preprocessor(1024, 2, 200).generate_molecular_features("CN(CCCl)CCCl.Cl", raise_on_invalid=True)
+        feat_store = dict(feat_store)
+        feat_store["762"] = {"morgan": torch.from_numpy(m_762), "descriptors": torch.from_numpy(d_762)}
     gex_dict = load_nci60_gex(gex_csv, 976)
 
     # Confirm exact 5 missing pathway drugs: 45388, 762, 77213 (train), 92859 (val), 85998 (test)

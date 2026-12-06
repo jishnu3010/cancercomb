@@ -3,8 +3,6 @@ __pycache__/
 *.pyc
 *.log
 checkpoints/
-data/splits/
-data/features/ecfp4_1024_raw/
 data/features/nci60_landmark_genes_976.txt
 .venv/
 venv/

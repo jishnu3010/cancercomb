@@ -18,7 +18,7 @@ from dataset import (
     lookup_cell_line_gex,
     normalize_clean_nsc,
 )
-from evaluate import load_checkpoint_strictly
+from evaluate import build_artifact_context, load_checkpoint_strictly
 from preprocessor import (
     MolecularPreprocessor,
     generate_molecular_features,
@@ -124,6 +124,7 @@ class SynergyPredictor:
         nsc_to_name_map: Optional[Dict[str, str]] = None,
         cell_gex_dict: Optional[Dict[str, np.ndarray]] = None,
         cell_gex_path: Optional[str] = None,
+        allow_legacy_checkpoint: bool = False,
     ):
         self.checkpoint_path = checkpoint_path
         self.device = torch.device(device)
@@ -147,7 +148,23 @@ class SynergyPredictor:
         self.config = config
 
         self.model = CancerCombo(self.config)
-        load_checkpoint_strictly(self.model, checkpoint_path, config=self.config, device=str(self.device))
+        expected_context = build_artifact_context(
+            self.config,
+            train_nsc_ids=train_nsc_ids,
+            scaler_path=scaler_path if (scaler_path and str(scaler_path).endswith(".npz")) else None,
+            dti_path=dti_path,
+            pathway_path=pathway_path,
+            gex_path=cell_gex_path,
+        )
+        load_checkpoint_strictly(
+            self.model,
+            checkpoint_path,
+            config=self.config,
+            device=str(self.device),
+            expected_context=expected_context,
+            allow_legacy=allow_legacy_checkpoint,
+            require_full_provenance=allow_legacy_checkpoint or False,
+        )
         self.model.to(self.device)
         self.model.eval()
 

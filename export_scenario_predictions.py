@@ -42,7 +42,7 @@ from dataset import (
     load_pathway_embeddings,
 )
 from cancercombo import CancerCombo
-from evaluate import load_checkpoint_strictly
+from evaluate import build_artifact_context, load_checkpoint_strictly
 from logger import setup_logger
 from metrics import calculate_metrics, calculate_grouped_metrics
 
@@ -55,7 +55,8 @@ def export_predictions(
     output_excel: str = "scenario1_predictions.xlsx",
     output_csv: str = None,
     batch_size: int = 128,
-    max_samples: int = None
+    max_samples: int = None,
+    allow_legacy: bool = False,
 ):
     logger = setup_logger("PredictionExporter")
     logger.info("=" * 70)
@@ -84,16 +85,10 @@ def export_predictions(
 
     logger.info(f"Using checkpoint: {checkpoint_path}")
 
-    # 2. Load configurations and model
+    # 2. Load configurations and resolve scenario artifacts BEFORE checkpoint validation
     m_config, t_config = load_config(config_path)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     logger.info(f"Compute device: {device}")
-
-    model = CancerCombo(m_config)
-    ckpt = load_checkpoint_strictly(model, checkpoint_path, config=m_config, device=device)
-    model.to(device)
-    model.eval()
-    logger.info(f"Loaded model weights successfully (Trained Epoch: {ckpt.get('epoch', 'N/A')}).")
 
     # 3. Resolve scenario split CSV
     split_csv_path = get_scenario_split_path(scenario)
@@ -115,11 +110,13 @@ def export_predictions(
         logger.info(f"Subsampled to {len(eval_df)} records via --max_samples.")
 
     # 4. Load required multimodal stores
-    cell_features = load_nci60_gex("data/features/NCI-60_landmark_gex.csv", target_dim=m_config.cell_in_dim)
+    gex_path = "data/features/NCI-60_landmark_gex.csv"
+    cell_features = load_nci60_gex(gex_path, target_dim=m_config.cell_in_dim)
     records = parse_dataframe_to_records(eval_df, known_gex_dict=cell_features)
     logger.info(f"Parsed {len(records)} combination records for inference.")
 
-    dti_store = load_dti_embeddings("data/drug_target_embeddings_2048.xlsx")
+    dti_path = "data/drug_target_embeddings_2048.xlsx"
+    dti_store = load_dti_embeddings(dti_path)
 
     pathway_path = getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx")
     if not os.path.exists(pathway_path):
@@ -152,6 +149,32 @@ def export_predictions(
 
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=train_nscs)
     logger.info(f"Loaded DescriptorScaler from: {scaler_path}")
+
+    # Validate checkpoint strictly against scenario, split, scaler, feature stores, and config
+    model = CancerCombo(m_config)
+    expected_context = build_artifact_context(
+        m_config,
+        scenario=scenario,
+        split_path=split_csv_path,
+        train_nsc_ids=train_nscs,
+        feature_store_path=RAW_FEATURE_STORE_PATH,
+        scaler_path=scaler_path,
+        dti_path=dti_path,
+        pathway_path=pathway_path,
+        gex_path=gex_path,
+        fold=getattr(t_config, "fold", None),
+    )
+    ckpt = load_checkpoint_strictly(
+        model,
+        checkpoint_path,
+        config=m_config,
+        device=device,
+        expected_context=expected_context,
+        allow_legacy=allow_legacy,
+    )
+    model.to(device)
+    model.eval()
+    logger.info(f"Loaded model weights successfully (Trained Epoch: {ckpt.get('epoch', 'N/A')}).")
 
     # 5. Build DataLoader
     dataset = DrugComboDataset(
@@ -302,6 +325,8 @@ def main():
                         help="Inference batch size")
     parser.add_argument("--max_samples", type=int, default=None,
                         help="Optional maximum number of samples to export")
+    parser.add_argument("--allow_legacy_checkpoint", action="store_true",
+                        help="Explicitly allow legacy checkpoints missing provenance metadata")
     args = parser.parse_args()
 
     export_predictions(
@@ -312,7 +337,8 @@ def main():
         output_excel=args.output_excel,
         output_csv=args.output_csv,
         batch_size=args.batch_size,
-        max_samples=args.max_samples
+        max_samples=args.max_samples,
+        allow_legacy=args.allow_legacy_checkpoint,
     )
 
 

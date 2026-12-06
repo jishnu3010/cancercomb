@@ -18,13 +18,137 @@ from logger import setup_logger
 from metrics import calculate_metrics, calculate_grouped_metrics
 from typing import Any, Dict, List, Optional, Sequence
 import math
+import hashlib
+import json
+import dataclasses
 import numpy as np
 from descriptor_schema import get_feature_schema_version, EXPECTED_DESCRIPTOR_SHA256
 from preprocessor import STANDARDISATION_POLICY_VERSION
 
 
-def build_checkpoint_metadata(model_config: Any, preprocessing_config: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """Build required compatibility metadata stored in saved checkpoints."""
+PROVENANCE_KEYS = (
+    "scenario",
+    "split_id",
+    "split_sha256",
+    "train_nsc_hash",
+    "config_hash",
+    "molecular_feature_store_hash",
+    "descriptor_scaler_hash",
+    "dti_feature_store_hash",
+    "pathway_feature_store_hash",
+    "gex_feature_store_hash",
+    "model_arch_id",
+    "fold",
+)
+
+
+def compute_file_sha256(path: Optional[str]) -> Optional[str]:
+    """Compute SHA256 hex digest of a file, returning None if path is absent or missing."""
+    if not path or not os.path.exists(path):
+        return None
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_config_hash(model_config: Any) -> str:
+    """Compute deterministic SHA256 hash of a model configuration object."""
+    if dataclasses.is_dataclass(model_config):
+        payload = dataclasses.asdict(model_config)
+    elif isinstance(model_config, dict):
+        payload = dict(model_config)
+    else:
+        payload = dict(vars(model_config))
+    serialized = json.dumps(payload, sort_keys=True, default=str)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def compute_train_nsc_hash(train_nsc_ids: Optional[Sequence[str]]) -> Optional[str]:
+    """Compute deterministic SHA256 hash of sorted normalized training NSC IDs."""
+    if train_nsc_ids is None:
+        return None
+    from dataset import normalize_clean_nsc
+    cleaned = sorted({normalize_clean_nsc(x) for x in train_nsc_ids if normalize_clean_nsc(x)})
+    return hashlib.sha256("\n".join(cleaned).encode("utf-8")).hexdigest()
+
+
+def compute_model_arch_id(model_config: Any) -> str:
+    """Return a canonical architecture identifier string from ModelConfig."""
+    d_model = int(getattr(model_config, "d_model", 256))
+    n_heads = int(getattr(model_config, "n_heads", 4))
+    d_ff = int(getattr(model_config, "d_ff", 512))
+    head_emb = int(getattr(model_config, "prediction_head_emb_size", 256))
+    n_tokens = int(getattr(model_config, "n_cell_tokens", 300))
+    pw_dim = int(getattr(model_config, "pathway_in_dim", 16))
+    return f"CancerCombo:d{d_model}_h{n_heads}_ff{d_ff}_tok{n_tokens}_pw{pw_dim}_head{head_emb}"
+
+
+def compute_code_revision_hash() -> str:
+    """Compute deterministic SHA256 fingerprint across core model/data source files."""
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    core_files = [
+        "cancercombo.py",
+        "dataset.py",
+        "preprocessor.py",
+        "descriptor_schema.py",
+        "losses.py",
+        "blocks/drug_cell_attention.py",
+        "blocks/multimodal_drug_encoder.py",
+        "blocks/cell_encoder.py",
+        "blocks/prediction_heads.py",
+        "blocks/hill_equation.py",
+    ]
+    h = hashlib.sha256()
+    for rel in core_files:
+        p = os.path.join(base_dir, rel)
+        h.update(rel.encode("utf-8"))
+        if os.path.exists(p):
+            with open(p, "rb") as f:
+                h.update(f.read().replace(b"\r\n", b"\n"))
+    return h.hexdigest()
+
+
+def build_artifact_context(
+    model_config: Any,
+    *,
+    scenario: Optional[int] = None,
+    split_path: Optional[str] = None,
+    train_nsc_ids: Optional[Sequence[str]] = None,
+    feature_store_path: Optional[str] = None,
+    scaler_path: Optional[str] = None,
+    dti_path: Optional[str] = None,
+    pathway_path: Optional[str] = None,
+    gex_path: Optional[str] = None,
+    seed: Optional[int] = None,
+    fold: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Construct provenance context dictionary from the actual runtime artifacts."""
+    return {
+        "scenario": int(scenario) if scenario is not None else None,
+        "split_id": os.path.basename(split_path) if split_path else None,
+        "split_sha256": compute_file_sha256(split_path),
+        "train_nsc_hash": compute_train_nsc_hash(train_nsc_ids),
+        "config_hash": compute_config_hash(model_config),
+        "molecular_feature_store_hash": compute_file_sha256(feature_store_path),
+        "descriptor_scaler_hash": compute_file_sha256(scaler_path),
+        "dti_feature_store_hash": compute_file_sha256(dti_path),
+        "pathway_feature_store_hash": compute_file_sha256(pathway_path),
+        "gex_feature_store_hash": compute_file_sha256(gex_path),
+        "model_arch_id": compute_model_arch_id(model_config),
+        "code_revision": compute_code_revision_hash(),
+        "seed": int(seed) if seed is not None else None,
+        "fold": fold,
+    }
+
+
+def build_checkpoint_metadata(
+    model_config: Any,
+    preprocessing_config: Optional[Dict[str, Any]] = None,
+    artifact_context: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Build required compatibility and provenance metadata stored in saved checkpoints."""
     morgan_in_dim = int(getattr(model_config, "morgan_in_dim", 1024))
     morgan_radius = int(getattr(model_config, "morgan_radius", 2))
     descriptor_in_dim = int(getattr(model_config, "descriptor_in_dim", 200))
@@ -41,16 +165,31 @@ def build_checkpoint_metadata(model_config: Any, preprocessing_config: Optional[
             policy_ver = str(std_meta["policy_version"])
         if preprocessing_config.get("feature_schema_version"):
             schema_ver = str(preprocessing_config["feature_schema_version"])
-    return {
+    meta: Dict[str, Any] = {
         "e_min": float(model_config.e_min),
         "e_max": float(model_config.e_max),
         "preprocessing_policy_version": policy_ver,
         "feature_schema_version": schema_ver,
+        "config_hash": compute_config_hash(model_config),
+        "model_arch_id": compute_model_arch_id(model_config),
+        "code_revision": compute_code_revision_hash(),
     }
+    if isinstance(artifact_context, dict):
+        for k, v in artifact_context.items():
+            if v is not None or k == "fold":
+                meta[k] = v
+    return meta
 
 
-def validate_checkpoint_compatibility(checkpoint: Any, active_config: Any, checkpoint_path: str = "") -> None:
-    """Fail loudly if checkpoint efficacy bounds, preprocessing policy, or feature schema are incompatible."""
+def validate_checkpoint_compatibility(
+    checkpoint: Any,
+    active_config: Any,
+    checkpoint_path: str = "",
+    expected_context: Optional[Dict[str, Any]] = None,
+    allow_legacy: bool = False,
+    require_full_provenance: bool = True,
+) -> None:
+    """Fail loudly if checkpoint bounds, preprocessing policy, schema, or provenance are incompatible."""
     loc = f" '{checkpoint_path}'" if checkpoint_path else ""
     if not isinstance(checkpoint, dict):
         raise ValueError(f"Incompatible checkpoint{loc}: expected metadata dictionary, got {type(checkpoint).__name__}.")
@@ -105,8 +244,46 @@ def validate_checkpoint_compatibility(checkpoint: Any, active_config: Any, check
             f"active configuration requires {expected_schema!r}."
         )
 
+    if expected_context is not None:
+        missing_keys: List[str] = []
+        for key in PROVENANCE_KEYS:
+            expected_val = expected_context.get(key)
+            if expected_val is None:
+                # If checkpoint explicitly recorded a non-None fold while run expects None, reject mismatch
+                if key == "fold" and checkpoint.get("fold") is not None:
+                    raise ValueError(
+                        f"Incompatible checkpoint provenance{loc} for 'fold': "
+                        f"checkpoint has {checkpoint['fold']!r}, active run requires None."
+                    )
+                continue
+            if key not in checkpoint or checkpoint[key] is None:
+                missing_keys.append(key)
+                continue
+            if checkpoint[key] != expected_val:
+                raise ValueError(
+                    f"Incompatible checkpoint provenance{loc} for '{key}': "
+                    f"checkpoint has {checkpoint[key]!r}, active run requires {expected_val!r}."
+                )
 
-def load_checkpoint_strictly(model: torch.nn.Module, checkpoint_path: str, config: Any = None, device: str = "cpu") -> dict:
+        if missing_keys and require_full_provenance:
+            msg = (
+                f"Legacy checkpoint{loc} is missing required provenance metadata keys: {missing_keys}. "
+                "Pass allow_legacy=True (or --allow_legacy_checkpoint) to override explicitly."
+            )
+            if not allow_legacy:
+                raise ValueError(msg)
+            setup_logger("CheckpointValidator").warning(f"[LEGACY OVERRIDE] {msg}")
+
+
+def load_checkpoint_strictly(
+    model: torch.nn.Module,
+    checkpoint_path: str,
+    config: Any = None,
+    device: str = "cpu",
+    expected_context: Optional[Dict[str, Any]] = None,
+    allow_legacy: bool = False,
+    require_full_provenance: bool = True,
+) -> dict:
     """Load model weights with strict state_dict matching, shape validation, and metadata compatibility check."""
     if not os.path.exists(checkpoint_path):
         raise FileNotFoundError(f"Required checkpoint file missing at '{checkpoint_path}'. Fail loudly.")
@@ -160,7 +337,14 @@ def load_checkpoint_strictly(model: torch.nn.Module, checkpoint_path: str, confi
             )
 
     if active_cfg is not None:
-        validate_checkpoint_compatibility(checkpoint, active_cfg, checkpoint_path=checkpoint_path)
+        validate_checkpoint_compatibility(
+            checkpoint,
+            active_cfg,
+            checkpoint_path=checkpoint_path,
+            expected_context=expected_context,
+            allow_legacy=allow_legacy,
+            require_full_provenance=require_full_provenance,
+        )
 
     model.load_state_dict(state_dict, strict=True)
     return checkpoint
@@ -292,7 +476,12 @@ class ModelEvaluator:
             "grouped": self.last_grouped_metrics,
         }
 
-def run_evaluation(checkpoint_path: str = "checkpoints/drugcell_crossattention/cancercombo_best.ckpt", config_path: str = "config.yaml", scenario: int = 1):
+def run_evaluation(
+    checkpoint_path: str = "checkpoints/drugcell_crossattention/cancercombo_best.ckpt",
+    config_path: str = "config.yaml",
+    scenario: int = 1,
+    allow_legacy: bool = False,
+):
     """Load model checkpoint and evaluate performance.
 
     Args:
@@ -462,7 +651,26 @@ def run_evaluation(checkpoint_path: str = "checkpoints/drugcell_crossattention/c
         val_loader = None
 
     model = CancerCombo(m_config)
-    checkpoint = load_checkpoint_strictly(model, checkpoint_path, config=m_config, device=device)
+    expected_context = build_artifact_context(
+        m_config,
+        scenario=scenario,
+        split_path=split_path,
+        train_nsc_ids=unique_train_nscs,
+        feature_store_path=feature_store_path,
+        scaler_path=scaler_path,
+        dti_path="data/drug_target_embeddings_2048.xlsx",
+        pathway_path=pathway_path,
+        gex_path="data/features/NCI-60_landmark_gex.csv",
+        fold=getattr(t_config, "fold", None),
+    )
+    checkpoint = load_checkpoint_strictly(
+        model,
+        checkpoint_path,
+        config=m_config,
+        device=device,
+        expected_context=expected_context,
+        allow_legacy=allow_legacy,
+    )
     ckpt_epoch = checkpoint.get("epoch", "N/A")
     ckpt_val_loss = checkpoint.get("best_val_loss", checkpoint.get("val_loss", "N/A"))
 
@@ -508,17 +716,19 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", type=str, default="checkpoints/drugcell_crossattention/cancercombo_best.ckpt")
     parser.add_argument("--config", type=str, default="config.yaml")
     parser.add_argument("--scenario", type=int, default=1, help="Split scenario (1, 2, or 3)")
+    parser.add_argument("--allow_legacy_checkpoint", action="store_true", help="Explicitly allow legacy checkpoints missing provenance metadata")
     args = parser.parse_args()
-    
+
     ckpt_path = args.checkpoint
     if not os.path.exists(ckpt_path):
-        alt_path = os.path.join("checkpoints", "cancercombo_best.ckpt")
-        if os.path.exists(alt_path):
-            ckpt_path = alt_path
-        else:
-            print(f"Error: Specified checkpoint '{ckpt_path}' does not exist.")
-            print("Please train a model first or specify a valid checkpoint path via '--checkpoint'.")
-            import sys
-            sys.exit(1)
-    run_evaluation(ckpt_path, config_path=args.config, scenario=args.scenario)
+        print(f"Error: Specified checkpoint '{ckpt_path}' does not exist.")
+        print("Please train a model first or specify a valid checkpoint path via '--checkpoint'.")
+        import sys
+        sys.exit(1)
+    run_evaluation(
+        ckpt_path,
+        config_path=args.config,
+        scenario=args.scenario,
+        allow_legacy=args.allow_legacy_checkpoint,
+    )
 

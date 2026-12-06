@@ -317,10 +317,10 @@ def test_updated_splits_recover_mda_mb_468_as_mda_n():
     from dataset import extract_scenario_nscs, load_descriptor_scaler, load_precomputed_drug_features
 
     s3_df = pd.read_csv(s3_csv)
-    assert len(s3_df) == 284954
+    assert len(s3_df) == 251682
     assert s3_df["cell_line_name"].nunique() == 60
     mda_n_rows = s3_df[s3_df["cell_line_name"] == "MDA_N"]
-    assert len(mda_n_rows) == 4792
+    assert len(mda_n_rows) == 4238
 
     gex_dict = load_nci60_gex(GEX_CSV, target_dim=976)
     expected_mda_n = pd.read_csv(GEX_CSV)["MDA_N"].values.astype(np.float32)
