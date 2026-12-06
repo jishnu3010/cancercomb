@@ -88,7 +88,7 @@ def _evaluate_validation(net, loss_fn, val_loader, device, calculate_metrics):
     val_loss_sum = 0.0
     val_mse_sum = 0.0
     val_rank_sum = 0.0
-    val_batches = 0
+    val_samples = 0
     val_preds_list, val_trues_list = [], []
     val_param_records = {k: [] for k in ["e1", "e2", "e3", "log_c1", "log_c2", "h1", "h2", "alpha"]}
 
@@ -118,10 +118,11 @@ def _evaluate_validation(net, loss_fn, val_loader, device, calculate_metrics):
             )
 
             v_total, v_mse, v_rank = loss_fn.compute_components(y_pred, target_val)
-            val_loss_sum += v_total.item()
-            val_mse_sum += v_mse.item()
-            val_rank_sum += v_rank.item()
-            val_batches += 1
+            batch_n = int(target_val.size(0))
+            val_loss_sum += v_total.item() * batch_n
+            val_mse_sum += v_mse.item() * batch_n
+            val_rank_sum += v_rank.item() * batch_n
+            val_samples += batch_n
 
             val_preds_list.append(y_pred.detach().cpu().numpy())
             val_trues_list.append(target_val.detach().cpu().numpy())
@@ -136,7 +137,7 @@ def _evaluate_validation(net, loss_fn, val_loader, device, calculate_metrics):
             val_param_records["h2"].append(h2_v.detach().cpu().numpy())
             val_param_records["alpha"].append(alpha_v.detach().cpu().numpy())
 
-    denom = max(val_batches, 1)
+    denom = max(val_samples, 1)
     val_loss = val_loss_sum / denom
     val_mse_loss = val_mse_sum / denom
     val_rank_loss = val_rank_sum / denom
@@ -480,7 +481,7 @@ def run_training(
         train_loss_sum = 0.0
         train_mse_sum = 0.0
         train_rank_sum = 0.0
-        train_batches = 0
+        train_samples = 0
         pbar = tqdm(train_loader, desc=f"Epoch {epoch}/{t_config.epochs}", leave=True)
 
         last_grad_norm = 0.0
@@ -540,13 +541,14 @@ def run_training(
                     last_pct_zero_grad = (zero_grad_count / max(1, total_trainable_params)) * 100.0
                 last_grad_norm = grad_norm
 
-            train_loss_sum += loss.item()
-            train_mse_sum += loss_mse.item()
-            train_rank_sum += loss_rank.item()
-            train_batches += 1
+            batch_n = int(target.size(0))
+            train_loss_sum += loss.item() * batch_n
+            train_mse_sum += loss_mse.item() * batch_n
+            train_rank_sum += loss_rank.item() * batch_n
+            train_samples += batch_n
             pbar.set_postfix({"train_loss": f"{loss.item():.4f}", "grad_norm": f"{grad_norm:.2f}"})
 
-        train_denom = max(train_batches, 1)
+        train_denom = max(train_samples, 1)
         train_loss = train_loss_sum / train_denom
         train_mse = train_mse_sum / train_denom
         train_rank = train_rank_sum / train_denom
