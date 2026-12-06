@@ -1,9 +1,10 @@
-﻿__pycache__/
+__pycache__/
 .pytest_cache/
 *.pyc
 *.log
 checkpoints/
-data/
+data/splits/
+data/features/ecfp4_1024_raw/
 .venv/
 venv/
 .env
