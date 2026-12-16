@@ -41,7 +41,12 @@ from dataset import (
     load_pathway_embeddings,
 )
 from cancercombo import CancerCombo
-from evaluate import build_artifact_context, load_checkpoint_strictly
+from evaluate import (
+    build_artifact_context,
+    load_checkpoint_strictly,
+    resolve_feature_store_path,
+    verify_train_nsc_hash_consistency,
+)
 from logger import setup_logger
 from metrics import calculate_metrics, calculate_grouped_metrics
 
@@ -56,6 +61,7 @@ def export_predictions(
     batch_size: int = 128,
     max_samples: int = None,
     allow_legacy: bool = False,
+    feature_store_path: str = None,
 ):
     logger = setup_logger("PredictionExporter")
     logger.info("=" * 70)
@@ -120,12 +126,14 @@ def export_predictions(
     )
     pathway_store = load_pathway_embeddings(pathway_path)
 
-    drug_features = load_precomputed_drug_features(RAW_FEATURE_STORE_PATH, config=m_config)
+    resolved_feature_store = resolve_feature_store_path(checkpoint_path, feature_store_path)
+    drug_features = load_precomputed_drug_features(resolved_feature_store, config=m_config)
 
     # Resolve DescriptorScaler
     train_nscs, _, _ = extract_scenario_nscs(split_df)
     scaler_path = get_scenario_scaler_path(os.path.dirname(checkpoint_path), scenario)
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=train_nscs)
+    verify_train_nsc_hash_consistency(scaler_path, train_nscs)
     logger.info(f"Loaded DescriptorScaler from: {scaler_path}")
 
     # Validate checkpoint strictly against scenario, split, scaler, feature stores, and config
@@ -135,7 +143,7 @@ def export_predictions(
         scenario=scenario,
         split_path=split_csv_path,
         train_nsc_ids=train_nscs,
-        feature_store_path=RAW_FEATURE_STORE_PATH,
+        feature_store_path=resolved_feature_store,
         scaler_path=scaler_path,
         dti_path=dti_path,
         pathway_path=pathway_path,
@@ -160,7 +168,7 @@ def export_predictions(
         cell_features,
         drug_feature_store=drug_features,
         descriptor_scaler=desc_scaler,
-        feature_store_path=RAW_FEATURE_STORE_PATH,
+        feature_store_path=resolved_feature_store,
         dti_store=dti_store,
         pathway_store=pathway_store,
     )

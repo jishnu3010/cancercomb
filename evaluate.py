@@ -54,6 +54,73 @@ def compute_file_sha256(path: Optional[str]) -> Optional[str]:
     return h.hexdigest()
 
 
+def compute_lf_sha256(path: Optional[str]) -> Optional[str]:
+    """Compute SHA256 hex digest with CRLF line endings normalized to LF for text CSV artifacts."""
+    if not path or not os.path.exists(path):
+        return None
+    h = hashlib.sha256()
+    carry_cr = False
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            if carry_cr:
+                chunk = b"\r" + chunk
+                carry_cr = False
+            if chunk.endswith(b"\r"):
+                carry_cr = True
+                chunk = chunk[:-1]
+            h.update(chunk.replace(b"\r\n", b"\n"))
+    if carry_cr:
+        h.update(b"\r")
+    return h.hexdigest()
+
+
+def resolve_feature_store_path(
+    checkpoint_path: str,
+    explicit_feature_store: Optional[str] = None,
+) -> str:
+    """Resolve the molecular feature store associated with a checkpoint, defaulting to RAW_FEATURE_STORE_PATH."""
+    if explicit_feature_store:
+        if not os.path.exists(explicit_feature_store):
+            raise FileNotFoundError(
+                f"Specified molecular feature store missing: '{explicit_feature_store}'."
+            )
+        return explicit_feature_store
+
+    ckpt_dir = os.path.dirname(os.path.abspath(checkpoint_path))
+    parent_dir = os.path.dirname(ckpt_dir)
+    for base_dir in (ckpt_dir, parent_dir):
+        if base_dir:
+            candidate = os.path.join(base_dir, "ecfp4_1024_raw", "drug_features_ecfp4_1024_raw.pt")
+            if os.path.exists(candidate):
+                return candidate
+    return RAW_FEATURE_STORE_PATH
+
+
+def verify_train_nsc_hash_consistency(
+    scaler_path: str,
+    train_nsc_ids: Sequence[str],
+) -> Dict[str, str]:
+    """Cross-verify comma-joined scaler train_nsc_hash against newline-joined checkpoint train_nsc_hash."""
+    from dataset import compute_nsc_hash
+
+    expected_scaler_hash = compute_nsc_hash(list(train_nsc_ids))
+    expected_ckpt_hash = compute_train_nsc_hash(train_nsc_ids) or ""
+    if scaler_path.endswith(".npz"):
+        with np.load(scaler_path, allow_pickle=True) as data:
+            if "train_nsc_hash" not in data:
+                raise ValueError(f"DescriptorScaler '{scaler_path}' missing 'train_nsc_hash'.")
+            saved_scaler_hash = str(data["train_nsc_hash"][0])
+        if saved_scaler_hash != expected_scaler_hash:
+            raise ValueError(
+                f"Scaler train_nsc_hash mismatch in '{scaler_path}': "
+                f"saved={saved_scaler_hash}, expected={expected_scaler_hash}."
+            )
+    return {
+        "scaler_comma_hash": expected_scaler_hash,
+        "checkpoint_newline_hash": expected_ckpt_hash,
+    }
+
+
 def compute_config_hash(model_config: Any) -> str:
     """Compute deterministic SHA256 hash of a model configuration object."""
     if dataclasses.is_dataclass(model_config):
@@ -130,10 +197,14 @@ def build_artifact_context(
     fold: Optional[int] = None,
 ) -> Dict[str, Any]:
     """Construct provenance context dictionary from the actual runtime artifacts."""
+    raw_split_sha = compute_file_sha256(split_path)
+    lf_split_sha = compute_lf_sha256(split_path) if raw_split_sha is not None else None
+    split_lf_map = {raw_split_sha: lf_split_sha} if raw_split_sha and lf_split_sha else {}
     return {
         "scenario": int(scenario) if scenario is not None else None,
         "split_id": os.path.basename(split_path) if split_path else None,
-        "split_sha256": compute_file_sha256(split_path),
+        "split_sha256": raw_split_sha,
+        "_split_lf_map": split_lf_map,
         "train_nsc_hash": compute_train_nsc_hash(train_nsc_ids),
         "config_hash": compute_config_hash(model_config),
         "molecular_feature_store_hash": compute_file_sha256(feature_store_path),
@@ -279,6 +350,10 @@ def validate_checkpoint_compatibility(
                     and all(expected_context.get(k) and expected_context[k] == checkpoint.get(k)
                             for k in ("descriptor_scaler_hash", "molecular_feature_store_hash"))):
                 continue
+            if key == "split_sha256" and checkpoint[key] != expected_val:
+                lf_map = expected_context.get("_split_lf_map")
+                if isinstance(lf_map, dict) and lf_map.get(expected_val) == checkpoint[key]:
+                    continue
             if checkpoint[key] != expected_val:
                 raise ValueError(
                     f"Incompatible checkpoint provenance{loc} for '{key}': "
@@ -503,6 +578,7 @@ def run_evaluation(
     config_path: str = "config.yaml",
     scenario: int = 1,
     allow_legacy: bool = False,
+    feature_store_path: Optional[str] = None,
 ):
     """Load model checkpoint and evaluate performance.
 
@@ -602,7 +678,7 @@ def run_evaluation(
         log_split_bio_availability("val", val_records, dti_store, pathway_store)
     log_split_bio_availability("test", test_records, dti_store, pathway_store)
 
-    feature_store_path = RAW_FEATURE_STORE_PATH
+    feature_store_path = resolve_feature_store_path(checkpoint_path, feature_store_path)
     drug_features = load_precomputed_drug_features(feature_path=feature_store_path, config=m_config)
     if not drug_features:
         raise FileNotFoundError(f"Required ECFP4 (1024-bit, r=2) feature store missing at '{feature_store_path}'. Fail loudly.")
@@ -614,7 +690,8 @@ def run_evaluation(
 
     scaler_path = get_scenario_scaler_path(os.path.dirname(checkpoint_path), scenario)
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=unique_train_nscs)
-    logger.info(f"Loaded DescriptorScaler from {scaler_path} and verified Train NSC hash!")
+    verify_train_nsc_hash_consistency(scaler_path, unique_train_nscs)
+    logger.info(f"Loaded DescriptorScaler from {scaler_path} and verified Train NSC hash consistency!")
 
     unique_drugs_test = unique_test_nscs
     unique_cells_test = {r["cell_line_name"] for r in test_records} if test_records else set(test_df.get('cell_line_name', test_df.get('Sample', [])))
@@ -717,6 +794,7 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint", type=str, default="checkpoints/drugcell_crossattention/cancercombo_best.ckpt")
     parser.add_argument("--config", type=str, default="config.yaml")
     parser.add_argument("--scenario", type=int, default=1, help="Split scenario (1, 2, or 3)")
+    parser.add_argument("--feature_store", type=str, default=None, help="Optional explicit path to precomputed drug_features_ecfp4_1024_raw.pt")
     parser.add_argument("--allow_legacy_checkpoint", action="store_true", help="Explicitly allow legacy checkpoints missing provenance metadata")
     args = parser.parse_args()
 
@@ -731,5 +809,6 @@ if __name__ == "__main__":
         config_path=args.config,
         scenario=args.scenario,
         allow_legacy=args.allow_legacy_checkpoint,
+        feature_store_path=args.feature_store,
     )
 

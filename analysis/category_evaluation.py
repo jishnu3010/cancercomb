@@ -61,7 +61,15 @@ from drug_classification.pair_category import (
     UNCLASSIFIED_CATEGORY,
     annotate_records_categories,
 )
-from evaluate import ModelEvaluator, build_artifact_context, load_checkpoint_strictly
+from evaluate import (
+    ModelEvaluator,
+    build_artifact_context,
+    compute_file_sha256,
+    compute_lf_sha256,
+    load_checkpoint_strictly,
+    resolve_feature_store_path,
+    verify_train_nsc_hash_consistency,
+)
 from logger import setup_logger
 from metrics import (
     _validate_metric_arrays,
@@ -434,6 +442,7 @@ def run_category_evaluation(
     min_surfaces: int = 5,
     top_k_ratio: float = 0.1,
     allow_legacy: bool = False,
+    feature_store_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Evaluate a single trained checkpoint across all six drug-combination categories."""
     logger = setup_logger("CategoryEvaluator")
@@ -487,11 +496,13 @@ def run_category_evaluation(
         ),
     )
     pathway_store = load_pathway_embeddings(pathway_path)
-    drug_features = load_precomputed_drug_features(RAW_FEATURE_STORE_PATH, config=m_config)
+    resolved_feature_store = resolve_feature_store_path(checkpoint_path, feature_store_path)
+    drug_features = load_precomputed_drug_features(resolved_feature_store, config=m_config)
 
     train_nscs, _, _ = extract_scenario_nscs(split_df)
     scaler_path = get_scenario_scaler_path(os.path.dirname(checkpoint_path), scenario)
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=train_nscs)
+    nsc_hashes = verify_train_nsc_hash_consistency(scaler_path, train_nscs)
 
     model = CancerCombo(m_config)
     expected_context = build_artifact_context(
@@ -499,14 +510,14 @@ def run_category_evaluation(
         scenario=scenario,
         split_path=split_path,
         train_nsc_ids=train_nscs,
-        feature_store_path=RAW_FEATURE_STORE_PATH,
+        feature_store_path=resolved_feature_store,
         scaler_path=scaler_path,
         dti_path=dti_path,
         pathway_path=pathway_path,
         gex_path=gex_path,
         fold=getattr(t_config, "fold", None),
     )
-    load_checkpoint_strictly(
+    loaded_ckpt = load_checkpoint_strictly(
         model,
         checkpoint_path,
         config=m_config,
@@ -520,7 +531,7 @@ def run_category_evaluation(
         cell_features,
         drug_feature_store=drug_features,
         descriptor_scaler=desc_scaler,
-        feature_store_path=RAW_FEATURE_STORE_PATH,
+        feature_store_path=resolved_feature_store,
         dti_store=dti_store,
         pathway_store=pathway_store,
     )
@@ -541,6 +552,30 @@ def run_category_evaluation(
     title = f"DoseWeave Six-Category Evaluation — Scenario {scenario} ({split_type}, n={len(records):,})"
     paths = _save_category_outputs(result, output_dir, plot_title=title)
     result["output_paths"] = paths
+    result["provenance"] = {
+        "checkpoint_path": checkpoint_path,
+        "checkpoint_sha256": compute_file_sha256(checkpoint_path),
+        "checkpoint_epoch": loaded_ckpt.get("epoch") if isinstance(loaded_ckpt, dict) else None,
+        "feature_store_path": resolved_feature_store,
+        "feature_store_sha256": expected_context.get("molecular_feature_store_hash"),
+        "scaler_path": scaler_path,
+        "scaler_sha256": expected_context.get("descriptor_scaler_hash"),
+        "split_path": split_path,
+        "split_raw_sha256": expected_context.get("split_sha256"),
+        "split_lf_sha256": compute_lf_sha256(split_path),
+        "dti_path": dti_path,
+        "dti_sha256": expected_context.get("dti_feature_store_hash"),
+        "pathway_path": pathway_path,
+        "pathway_sha256": expected_context.get("pathway_feature_store_hash"),
+        "gex_path": gex_path,
+        "gex_sha256": expected_context.get("gex_feature_store_hash"),
+        "config_hash": expected_context.get("config_hash"),
+        "code_revision": expected_context.get("code_revision"),
+        "scaler_comma_train_nsc_hash": nsc_hashes["scaler_comma_hash"],
+        "checkpoint_newline_train_nsc_hash": nsc_hashes["checkpoint_newline_hash"],
+        "device": device,
+        "inference_seconds": float(getattr(evaluator, "inference_seconds", 0.0) or 0.0),
+    }
 
     logger.info(f"Six-category evaluation saved to '{output_dir}':")
     for _, row in result["metrics_df"].iterrows():
@@ -620,6 +655,12 @@ def main() -> None:
         help="Global Top-K ratio passed to metrics.calculate_metrics (default: 0.1)",
     )
     parser.add_argument(
+        "--feature_store",
+        type=str,
+        default=None,
+        help="Optional explicit path to precomputed molecular feature store (.pt)",
+    )
+    parser.add_argument(
         "--allow_legacy_checkpoint",
         action="store_true",
         help="Allow legacy checkpoints missing full provenance metadata",
@@ -654,6 +695,7 @@ def main() -> None:
             min_surfaces=args.min_surfaces,
             top_k_ratio=args.top_k_ratio,
             allow_legacy=args.allow_legacy_checkpoint,
+            feature_store_path=args.feature_store,
         )
 
 

@@ -143,3 +143,63 @@ def test_evaluate_cli_does_not_silently_fallback_on_missing_checkpoint(tmp_path)
     )
     assert proc.returncode != 0
     assert "does not exist" in proc.stdout
+
+
+def test_split_crlf_lf_provenance_and_nsc_hash_consistency(tmp_path):
+    """LF and CRLF copies of the same split validate strictly while content changes fail loudly."""
+    import numpy as np
+    from dataset import DescriptorScaler, save_descriptor_scaler
+    from evaluate import resolve_feature_store_path, verify_train_nsc_hash_consistency
+
+    m_cfg, _ = load_config(os.path.join(ROOT_DIR, "config.yaml"))
+    model = CancerCombo(m_cfg)
+    arts = _make_dummy_artifacts(tmp_path)
+
+    # Create LF and CRLF copies of the same filename (matching real Linux/Windows checkouts)
+    lf_dir = tmp_path / "lf"
+    crlf_dir = tmp_path / "crlf"
+    mod_dir = tmp_path / "mod"
+    for d in (lf_dir, crlf_dir, mod_dir):
+        d.mkdir()
+    split_lf = lf_dir / "scenario1_combination.csv"
+    split_crlf = crlf_dir / "scenario1_combination.csv"
+    split_mod = mod_dir / "scenario1_combination.csv"
+    raw_lf = b"nsc_a,nsc_b,split\n1,2,1\n3,4,3\n"
+    raw_crlf = raw_lf.replace(b"\n", b"\r\n")
+    split_lf.write_bytes(raw_lf)
+    split_crlf.write_bytes(raw_crlf)
+    split_mod.write_bytes(b"nsc_a,nsc_b,split\n1,2,3\n3,4,3\n")
+
+    # Create valid fitted scaler matching train NSCs ["1", "2"]
+    scaler = DescriptorScaler()
+    scaler.fit([np.ones(200, dtype=np.float32), np.full(200, 2.0, dtype=np.float32)])
+    save_descriptor_scaler(scaler, arts["scaler_path"], ["1", "2"])
+
+    ctx_lf = build_artifact_context(m_cfg, scenario=1, train_nsc_ids=["1", "2"], **dict(arts, split_path=str(split_lf)))
+    ckpt_dir = tmp_path / "ablation" / "scenario1"
+    ckpt_dir.mkdir(parents=True)
+    ckpt_path = ckpt_dir / "model.ckpt"
+    torch.save({"state_dict": model.state_dict(), "config": m_cfg, **build_checkpoint_metadata(m_cfg, artifact_context=ctx_lf)}, ckpt_path)
+
+    # CRLF split with identical rows passes strict check
+    ctx_crlf = build_artifact_context(m_cfg, scenario=1, train_nsc_ids=["1", "2"], **dict(arts, split_path=str(split_crlf)))
+    assert ctx_crlf["split_sha256"] != ctx_lf["split_sha256"]
+    load_checkpoint_strictly(model, str(ckpt_path), config=m_cfg, expected_context=ctx_crlf, allow_legacy=False)
+
+    # Any content edit still fails loudly
+    ctx_mod = build_artifact_context(m_cfg, scenario=1, train_nsc_ids=["1", "2"], **dict(arts, split_path=str(split_mod)))
+    with pytest.raises(ValueError, match="split_sha256"):
+        load_checkpoint_strictly(model, str(ckpt_path), config=m_cfg, expected_context=ctx_mod, allow_legacy=False)
+
+    # NSC cross-hash consistency helper verifies comma vs newline hashes agree
+    hashes = verify_train_nsc_hash_consistency(arts["scaler_path"], ["NSC-2", "1"])
+    assert hashes["scaler_comma_hash"] != hashes["checkpoint_newline_hash"]
+    with pytest.raises(ValueError, match="train_nsc_hash mismatch"):
+        verify_train_nsc_hash_consistency(arts["scaler_path"], ["1", "999"])
+
+    # Cohort-parent feature store discovery resolves parent/ecfp4_1024_raw before RAW_FEATURE_STORE_PATH
+    parent_feat_dir = tmp_path / "ablation" / "ecfp4_1024_raw"
+    parent_feat_dir.mkdir()
+    parent_feat = parent_feat_dir / "drug_features_ecfp4_1024_raw.pt"
+    parent_feat.write_bytes(b"cohort-store")
+    assert resolve_feature_store_path(str(ckpt_path)) == str(parent_feat)

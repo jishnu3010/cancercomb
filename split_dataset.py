@@ -708,7 +708,7 @@ def main():
     s1_df = combination_split(df, drug1_col, drug2_col, seed=args.seed)
     validate_combination_split(s1_df, drug1_col, drug2_col)
     s1_path = os.path.join(args.output_dir, "scenario1_combination.csv")
-    s1_df.to_csv(s1_path, index=False)
+    s1_df.to_csv(s1_path, index=False, lineterminator="\n")
     logger.info(f"Saved Scenario 1 output to: {s1_path}")
     print_scenario_summary("Scenario 1 — Combination-Wise Split", s1_df, drug1_col, drug2_col, cell_col)
     
@@ -718,7 +718,7 @@ def main():
     s2_df = cell_split(df, cell_col, seed=args.seed)
     validate_cell_split(s2_df, cell_col)
     s2_path = os.path.join(args.output_dir, "scenario2_cell.csv")
-    s2_df.to_csv(s2_path, index=False)
+    s2_df.to_csv(s2_path, index=False, lineterminator="\n")
     logger.info(f"Saved Scenario 2 output to: {s2_path}")
     print_scenario_summary("Scenario 2 — Cell-Wise Split", s2_df, drug1_col, drug2_col, cell_col)
     
@@ -735,7 +735,7 @@ def main():
     s3_df, trn_nsc, val_nsc, tst_nsc, discarded = drug_split(df, nsc1_col, nsc2_col, seed=args.seed)
     validate_drug_split(s3_df, nsc1_col, nsc2_col, trn_nsc, val_nsc, tst_nsc)
     s3_path = os.path.join(args.output_dir, "scenario3_drug_60_20_20.csv")
-    s3_df.to_csv(s3_path, index=False)
+    s3_df.to_csv(s3_path, index=False, lineterminator="\n")
     logger.info(f"Saved Scenario 3 output to: {s3_path}")
     print(f"Scenario 3 split file: {s3_path}")
     print_scenario_summary("Scenario 3 — Unseen-Drug Split (Normalized NSC Pools)", s3_df, nsc1_col, nsc2_col, cell_col, discarded_count=discarded)

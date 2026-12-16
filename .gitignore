@@ -16,3 +16,4 @@ venv/
 !ablation_mean_pooling_report.md
 !ablation_8_corrective_audit_report.md
 !ablation_8_module_import_fix_report.md
+!results/scenario1_category_analysis/REPRODUCIBILITY_REPORT.md
