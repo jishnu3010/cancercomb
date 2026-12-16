@@ -37,6 +37,7 @@ class ModelConfig:
     pathway_modality_dropout: float = 0.20
     both_biology_dropout: float = 0.10
     drug_emb_dim: int = 256
+    pooling_mode: str = "attention"
 
 @dataclass
 class TrainingConfig:
@@ -235,6 +236,7 @@ def load_config(config_path: str = "config.yaml") -> tuple[ModelConfig, Training
         h_max=float(model_data.get("h_max", 10.0)),
         alpha_min=float(model_data.get("alpha_min", 1.0e-4)),
         alpha_max=float(model_data.get("alpha_max", 100.0)),
+        pooling_mode=model_data.get("pooling_mode", "attention"),
         prediction_head_emb_size=resolved_pred_emb,
         dti_in_dim=int(model_data.get("dti_in_dim", 2048)),
         dti_hidden_dim_1=int(model_data.get("dti_hidden_dim_1", 1024)),

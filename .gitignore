@@ -1,11 +1,19 @@
 __pycache__/
 .pytest_cache/
-*.pyc
+*.py[cod]
 *.log
 checkpoints/
 data/features/nci60_landmark_genes_976.txt
 .venv/
+.venv*/
 venv/
 .env
 
 *.md
+!README.md
+!CHANGELOG.md
+!CODEBASE_AUDIT.md
+!CLEANUP_REPORT.md
+!ablation_mean_pooling_report.md
+!ablation_8_corrective_audit_report.md
+!ablation_8_module_import_fix_report.md

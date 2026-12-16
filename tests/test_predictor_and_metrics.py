@@ -8,6 +8,7 @@ import pytest
 from scipy.stats import pearsonr, spearmanr
 import torch
 
+from gene_schema import get_authoritative_gene_names
 from config import load_config
 from cancercombo import CancerCombo
 from dataset import DescriptorScaler
@@ -67,17 +68,17 @@ def test_explicit_doses_unit_no_default_and_molar_conversion(tmp_path):
         pred.predict(smi_a, smi_b, gex, doses_um, doses_um, nsc_a="698037", nsc_b="702294")
 
     with pytest.raises(ValueError, match="doses_unit"):
-        pred.predict(smi_a, smi_b, gex, doses_um, doses_um, doses_unit="nM", nsc_a="698037", nsc_b="702294")
+        pred.predict(smi_a, smi_b, gex, doses_um, doses_um, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="nM", nsc_a="698037", nsc_b="702294")
 
-    out_um = pred.predict(smi_a, smi_b, gex, doses_um, doses_um, doses_unit="uM", nsc_a="698037", nsc_b="702294")
-    out_m = pred.predict(smi_a, smi_b, gex, doses_m, doses_m, doses_unit="M", nsc_a="698037", nsc_b="702294")
+    out_um = pred.predict(smi_a, smi_b, gex, doses_um, doses_um, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="698037", nsc_b="702294")
+    out_m = pred.predict(smi_a, smi_b, gex, doses_m, doses_m, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="M", nsc_a="698037", nsc_b="702294")
     np.testing.assert_allclose(out_um["predicted_viability_matrix"], out_m["predicted_viability_matrix"], atol=1e-5)
 
     # Reject negative/NaN doses and boolean cell-line expression arrays
     with pytest.raises(ValueError):
-        pred.predict(smi_a, smi_b, gex, np.array([0.0, -1.0, 1.0, 2.0]), doses_um, doses_unit="uM", nsc_a="698037", nsc_b="702294")
+        pred.predict(smi_a, smi_b, gex, np.array([0.0, -1.0, 1.0, 2.0]), doses_um, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="698037", nsc_b="702294")
     with pytest.raises(ValueError, match="boolean"):
-        pred.predict(smi_a, smi_b, np.ones(976, dtype=bool), doses_um, doses_um, doses_unit="uM", nsc_a="698037", nsc_b="702294")
+        pred.predict(smi_a, smi_b, np.ones(976, dtype=bool), doses_um, doses_um, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="698037", nsc_b="702294")
 
 
 def test_training_pair_ordering_and_transpose_restoration(tmp_path):
@@ -100,8 +101,8 @@ def test_training_pair_ordering_and_transpose_restoration(tmp_path):
     da = np.array([0.0, 0.2, 2.0, 20.0], dtype=np.float32)
     db = np.array([0.0, 0.5, 5.0, 50.0], dtype=np.float32)
 
-    out_canon = pred.predict(smi_est, smi_pem, gex, da, db, doses_unit="uM", nsc_a="702294", nsc_b="698037")
-    out_rev = pred.predict(smi_pem, smi_est, gex, db, da, doses_unit="uM", nsc_a="698037", nsc_b="702294")
+    out_canon = pred.predict(smi_est, smi_pem, gex, da, db, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="702294", nsc_b="698037")
+    out_rev = pred.predict(smi_pem, smi_est, gex, db, da, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="698037", nsc_b="702294")
 
     np.testing.assert_allclose(
         out_rev["predicted_viability_matrix"],
@@ -114,7 +115,7 @@ def test_training_pair_ordering_and_transpose_restoration(tmp_path):
 
     # Without NSC IDs, explicit drug names enforce exact same ordering
     out_names = pred.predict(
-        smi_pem, smi_est, gex, db, da, doses_unit="uM",
+        smi_pem, smi_est, gex, db, da, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM",
         drug_name_a=AUTHORITATIVE_NSC_TO_DRUG_NAME["698037"],
         drug_name_b=AUTHORITATIVE_NSC_TO_DRUG_NAME["702294"],
         drug_a_dti=np.ones(2048, dtype=np.float32),
@@ -129,12 +130,12 @@ def test_training_pair_ordering_and_transpose_restoration(tmp_path):
     db_asym = np.array([[0.0, 0.2, 2.0, 20.0, 50.0, 100.0]], dtype=np.float32)
     out_b_asym = pred.predict_batch(
         [smi_pem], [smi_est], np.expand_dims(gex, 0), db_asym, da_asym,
-        doses_unit="uM", nsc_a_list=["698037"], nsc_b_list=["702294"],
+        cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a_list=["698037"], nsc_b_list=["702294"],
     )
     assert out_b_asym["predicted_viability_matrix"].shape == (1, 6, 4)
     out_single_asym = pred.predict(
         smi_est, smi_pem, gex, da_asym[0], db_asym[0],
-        doses_unit="uM", nsc_a="702294", nsc_b="698037",
+        cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM", nsc_a="702294", nsc_b="698037",
     )
     np.testing.assert_allclose(
         out_b_asym["predicted_viability_matrix"][0],

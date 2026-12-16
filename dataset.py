@@ -183,6 +183,8 @@ def load_nci60_gex(
 
     gex_dict = {}
     for cell in cell_lines:
+        if not pd.api.types.is_numeric_dtype(df[cell]) or pd.api.types.is_bool_dtype(df[cell]):
+            raise ValueError(f"Expression column {cell!r} must contain numeric, non-boolean measurements.")
         vec = df[cell].values.astype(np.float32)
         if target_dim and len(vec) != target_dim:
             raise ValueError(f"Gene expression vector for {cell} has dimension {len(vec)}, expected {target_dim}")
@@ -1047,9 +1049,10 @@ def load_preprocessing_and_scaler_for_checkpoint(
             rel = prep_cfg.get(key)
             if rel:
                 cand = rel if os.path.isabs(rel) else os.path.join(ckpt_dir, rel)
-                if os.path.exists(cand):
-                    resolved_scaler_path = cand
-                    break
+                if os.path.dirname(os.path.realpath(cand)) != os.path.realpath(ckpt_dir):
+                    raise ValueError(f"Automatic scaler resolution outside the checkpoint directory: {cand}")
+                resolved_scaler_path = cand
+                break
 
     if resolved_scaler_path is None:
         pkl_cand = os.path.join(ckpt_dir, "descriptor_scaler.pkl")

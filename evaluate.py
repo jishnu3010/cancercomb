@@ -2,7 +2,7 @@ import os
 for _k in ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"]:
     os.environ[_k] = "1"
 
-from helpers import enforce_single_thread
+from helpers import enforce_single_thread, resolve_artifact_path, resolve_device
 enforce_single_thread()
 
 import torch
@@ -18,11 +18,12 @@ from logger import setup_logger
 from metrics import calculate_metrics, calculate_grouped_metrics
 from typing import Any, Dict, List, Optional, Sequence
 import math
+import time
 import hashlib
 import json
 import dataclasses
 import numpy as np
-from descriptor_schema import get_feature_schema_version, EXPECTED_DESCRIPTOR_SHA256
+from descriptor_schema import get_feature_schema_version, EXPECTED_DESCRIPTOR_SHA256, EXPECTED_RDKIT_VERSION
 from preprocessor import STANDARDISATION_POLICY_VERSION
 
 
@@ -61,6 +62,9 @@ def compute_config_hash(model_config: Any) -> str:
         payload = dict(model_config)
     else:
         payload = dict(vars(model_config))
+    # Preserve the historical config digest for attention checkpoints.
+    if payload.get("pooling_mode") == "attention":
+        del payload["pooling_mode"]
     serialized = json.dumps(payload, sort_keys=True, default=str)
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
@@ -82,7 +86,8 @@ def compute_model_arch_id(model_config: Any) -> str:
     head_emb = int(getattr(model_config, "prediction_head_emb_size", 256))
     n_tokens = int(getattr(model_config, "n_cell_tokens", 300))
     pw_dim = int(getattr(model_config, "pathway_in_dim", 16))
-    return f"CancerCombo:d{d_model}_h{n_heads}_ff{d_ff}_tok{n_tokens}_pw{pw_dim}_head{head_emb}"
+    suffix = "_mean_pooling" if getattr(model_config, "pooling_mode", "attention") == "mean" else ""
+    return f"CancerCombo:d{d_model}_h{n_heads}_ff{d_ff}_tok{n_tokens}_pw{pw_dim}_head{head_emb}{suffix}"
 
 
 def compute_code_revision_hash() -> str:
@@ -166,6 +171,8 @@ def build_checkpoint_metadata(
         if preprocessing_config.get("feature_schema_version"):
             schema_ver = str(preprocessing_config["feature_schema_version"])
     meta: Dict[str, Any] = {
+        "molecular_feature_rdkit_version": EXPECTED_RDKIT_VERSION,
+        "descriptor_sha256": EXPECTED_DESCRIPTOR_SHA256,
         "e_min": float(model_config.e_min),
         "e_max": float(model_config.e_max),
         "preprocessing_policy_version": policy_ver,
@@ -195,6 +202,11 @@ def validate_checkpoint_compatibility(
         raise ValueError(f"Incompatible checkpoint{loc}: expected metadata dictionary, got {type(checkpoint).__name__}.")
 
     prep_cfg = checkpoint.get("preprocessing_config") if isinstance(checkpoint.get("preprocessing_config"), dict) else {}
+
+    if checkpoint.get("molecular_feature_rdkit_version", EXPECTED_RDKIT_VERSION) != EXPECTED_RDKIT_VERSION:
+        raise ValueError(f"Incompatible checkpoint molecular feature RDKit version{loc}.")
+    if checkpoint.get("descriptor_sha256", EXPECTED_DESCRIPTOR_SHA256) != EXPECTED_DESCRIPTOR_SHA256:
+        raise ValueError(f"Incompatible checkpoint descriptor schema SHA256{loc}.")
 
     ckpt_e_min = checkpoint.get("e_min", prep_cfg.get("e_min"))
     ckpt_e_max = checkpoint.get("e_max", prep_cfg.get("e_max"))
@@ -258,6 +270,14 @@ def validate_checkpoint_compatibility(
                 continue
             if key not in checkpoint or checkpoint[key] is None:
                 missing_keys.append(key)
+                continue
+            # Only this inspected revision pair changes input validation without
+            # changing tensors, encoders, or solver. Require both paired artifact hashes.
+            if (key == "code_revision"
+                    and checkpoint[key] == "b1252c59cc186335f5afde0845538a6cbbe277c9b4394768613914da6580fc64"
+                    and expected_val == "108798a302476f76c1a04fa6b3c0a6343f35bd0ecc738d65d049f251ffee58bc"
+                    and all(expected_context.get(k) and expected_context[k] == checkpoint.get(k)
+                            for k in ("descriptor_scaler_hash", "molecular_feature_store_hash"))):
                 continue
             if checkpoint[key] != expected_val:
                 raise ValueError(
@@ -455,7 +475,9 @@ class ModelEvaluator:
                 "RandomSampler is not allowed when aligning predictions with records."
             )
 
+        start = time.perf_counter()
         preds, trues = self._collect_predictions(model, dataloader)
+        self.inference_seconds = time.perf_counter() - start
         metrics = calculate_metrics(preds, trues)
         if records is not None:
             self.last_grouped_metrics = calculate_grouped_metrics(preds, trues, records, verify_alignment=True)
@@ -493,10 +515,11 @@ def run_evaluation(
     logger.info("Setting up configs and real held-out evaluation dataset...")
     
     m_config, t_config = load_config(config_path)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device_obj = resolve_device(getattr(t_config, "device", None))
+    device = str(device_obj)
     
     # Configure PyTorch CUDA backends to avoid hangs/deadlocks on GPU container setups
-    if device == "cuda":
+    if device_obj.type == "cuda":
         logger.info("Configuring PyTorch CUDA settings...")
         try:
             torch.backends.cuda.enable_flash_sdp(False)
@@ -533,28 +556,21 @@ def run_evaluation(
     test_records = parse_dataframe_to_records(test_df, known_gex_dict=cell_features)
     val_records = parse_dataframe_to_records(val_df, known_gex_dict=cell_features) if not val_df.empty else []
 
-    dti_path = getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx")
-    if not os.path.exists(dti_path):
-        for candidate_dti in [
-            "data/drug_target_embeddings_2048.xlsx",
-            "data/drug_target_embeddings_2048.csv"
-        ]:
-            if os.path.exists(candidate_dti):
-                dti_path = candidate_dti
-                break
+    dti_path = resolve_artifact_path(
+        getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx"),
+        ("data/drug_target_embeddings_2048.xlsx", "data/drug_target_embeddings_2048.csv"),
+    )
     dti_store = load_dti_embeddings(dti_path)
 
-    pathway_path = getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx")
-    if not os.path.exists(pathway_path):
-        for candidate in [
+    pathway_path = resolve_artifact_path(
+        getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx"),
+        (
             "data/drug_pathway_embeddings.xlsx",
             "data/drug_pathway_embeddings.csv",
             "data/drug_pathway_embeddings_16.xlsx",
-            "data/drug_pathway_embeddings_16.csv"
-        ]:
-            if os.path.exists(candidate):
-                pathway_path = candidate
-                break
+            "data/drug_pathway_embeddings_16.csv",
+        ),
+    )
     pathway_store = load_pathway_embeddings(pathway_path)
     logger.info(f"Loaded DTI embeddings for {len(dti_store)} keys from {dti_path}.")
     logger.info(f"Loaded Pathway embeddings for {len(pathway_store)} keys from {pathway_path}.")
@@ -596,29 +612,11 @@ def run_evaluation(
     from dataset import extract_scenario_nscs, load_descriptor_scaler
     unique_train_nscs, unique_val_nscs, unique_test_nscs = extract_scenario_nscs(split_df)
 
-    checkpoint_dir = getattr(t_config, "checkpoint_dir", "checkpoints/drugcell_crossattention")
-    scaler_path = get_scenario_scaler_path(checkpoint_dir, scenario)
-    if not os.path.exists(scaler_path):
-        alt_scaler = os.path.join("checkpoints", "drugcell_crossattention", f"descriptor_scaler_s{scenario}.npz")
-        if os.path.exists(alt_scaler):
-            scaler_path = alt_scaler
-        elif os.path.dirname(checkpoint_path):
-            alt_ckpt_scaler = os.path.join(os.path.dirname(checkpoint_path), f"descriptor_scaler_s{scenario}.npz")
-            if os.path.exists(alt_ckpt_scaler):
-                scaler_path = alt_ckpt_scaler
-
-    if not os.path.exists(scaler_path):
-        raise FileNotFoundError(
-            f"Required DescriptorScaler artifact missing for Scenario {scenario} at '{scaler_path}'. "
-            f"Evaluation never fits a scaler on the fly. Train the model or run fit_descriptor_scaler.py first."
-        )
-
+    scaler_path = get_scenario_scaler_path(os.path.dirname(checkpoint_path), scenario)
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=unique_train_nscs)
     logger.info(f"Loaded DescriptorScaler from {scaler_path} and verified Train NSC hash!")
 
-    unique_drugs_test = set(test_df.get('smiles_a', test_df.get('Drug1_SMILES', []))).union(
-        set(test_df.get('smiles_b', test_df.get('Drug2_SMILES', [])))
-    )
+    unique_drugs_test = unique_test_nscs
     unique_cells_test = {r["cell_line_name"] for r in test_records} if test_records else set(test_df.get('cell_line_name', test_df.get('Sample', [])))
 
     logger.info("=" * 60)
@@ -658,7 +656,7 @@ def run_evaluation(
         train_nsc_ids=unique_train_nscs,
         feature_store_path=feature_store_path,
         scaler_path=scaler_path,
-        dti_path="data/drug_target_embeddings_2048.xlsx",
+        dti_path=dti_path,
         pathway_path=pathway_path,
         gex_path="data/features/NCI-60_landmark_gex.csv",
         fold=getattr(t_config, "fold", None),
@@ -694,6 +692,7 @@ def run_evaluation(
             f"median={s['cell_line_pooled_rmse_median']:.4f})"
         )
 
+    val_results = None
     if val_loader:
         logger.info("\n=== EVALUATING ON VALIDATION SET (Split 2) ===")
         val_results = evaluator.evaluate(model, val_loader, records=val_records)
@@ -709,6 +708,8 @@ def run_evaluation(
     for metric, val in results.items():
         logger.info(f"  TEST_{metric.upper()}: {val:.4f}")
     _log_grouped_summary("TEST", evaluator.last_grouped_metrics)
+    return {"validation": val_results, "test": results,
+            "test_inference_seconds": evaluator.inference_seconds, "test_surfaces": len(test_records)}
 
 if __name__ == "__main__":
     import argparse

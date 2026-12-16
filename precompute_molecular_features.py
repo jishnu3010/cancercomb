@@ -35,7 +35,7 @@ import os
 for _k in ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"]:
     os.environ[_k] = "1"
 
-from helpers import enforce_single_thread
+from helpers import enforce_single_thread, resolve_artifact_path
 enforce_single_thread()
 
 import sys
@@ -61,6 +61,7 @@ from dataset import (
     DescriptorScaler,
     save_descriptor_scaler,
     compute_nsc_hash,
+    load_pathway_embeddings,
     load_precomputed_drug_features,
     normalize_clean_nsc,
 )
@@ -649,11 +650,31 @@ def main():
     parser.add_argument("--morgan_bits", type=int, default=1024, help="Morgan fingerprint bits.")
     parser.add_argument("--morgan_radius", type=int, default=2, help="Morgan radius (ECFP4=2).")
     parser.add_argument("--n_descriptors", type=int, default=200, help="Number of continuous RDKit descriptors.")
+    parser.add_argument(
+        "--pathway_file",
+        type=str,
+        default="data/drug_pathway_embeddings.xlsx",
+        help="Path to 16-D drug pathway embeddings file for train-only z-score standardization.",
+    )
     parser.add_argument("--audit_csv", type=str, default=None, help="Optional path to save standardization audit CSV.")
     args = parser.parse_args()
 
     if args.audit_csv:
         generate_standardization_audit_csv(args.input_csv, args.audit_csv)
+
+    def _load_optional_pathway_store() -> Optional[Dict[str, Any]]:
+        resolved_pw = resolve_artifact_path(
+            args.pathway_file,
+            (
+                "data/drug_pathway_embeddings.xlsx",
+                "data/drug_pathway_embeddings.csv",
+                "data/drug_pathway_embeddings_16.xlsx",
+                "data/drug_pathway_embeddings_16.csv",
+            ),
+        )
+        if resolved_pw and os.path.exists(resolved_pw):
+            return load_pathway_embeddings(resolved_pw)
+        return None
 
     if args.mode == "features":
         precompute_molecular_features(
@@ -667,7 +688,8 @@ def main():
             fit_scenario_scaler(
                 split_csv=args.split_csv,
                 feature_store_or_path=args.output_file,
-                scaler_output=args.scaler_output
+                scaler_output=args.scaler_output,
+                pathway_store=_load_optional_pathway_store(),
             )
 
     elif args.mode == "fit_scaler":
@@ -677,7 +699,8 @@ def main():
         fit_scenario_scaler(
             split_csv=args.split_csv,
             feature_store_or_path=feat_path,
-            scaler_output=args.scaler_output
+            scaler_output=args.scaler_output,
+            pathway_store=_load_optional_pathway_store(),
         )
 
     elif args.mode == "all":
@@ -692,7 +715,8 @@ def main():
             fit_scenario_scaler(
                 split_csv=args.split_csv,
                 feature_store_or_path=feat_store,
-                scaler_output=args.scaler_output
+                scaler_output=args.scaler_output,
+                pathway_store=_load_optional_pathway_store(),
             )
         else:
             logger.info("Mode 'all' completed feature extraction. Scaler fitting skipped (no --split_csv provided).")

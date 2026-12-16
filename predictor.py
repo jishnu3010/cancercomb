@@ -4,10 +4,9 @@ import torch
 import numpy as np
 from typing import Dict, Any, Optional, Sequence, Tuple
 
-from config import ModelConfig
+from config import ModelConfig, RAW_FEATURE_STORE_PATH
 from cancercombo import CancerCombo
 from dataset import (
-    DescriptorScaler,
     convert_cell_name,
     load_descriptor_scaler,
     load_descriptor_scaler_pkl,
@@ -15,7 +14,6 @@ from dataset import (
     load_preprocessing_and_scaler_for_checkpoint,
     load_dti_embeddings,
     load_pathway_embeddings,
-    lookup_cell_line_gex,
     normalize_clean_nsc,
 )
 from evaluate import build_artifact_context, load_checkpoint_strictly
@@ -28,7 +26,6 @@ from preprocessor import (
 from precompute_molecular_features import (
     validate_nsc_id,
     canonicalize_smiles,
-    InvalidSMILESError,
 )
 from gene_schema import (
     EXPECTED_GENE_COUNT,
@@ -37,6 +34,20 @@ from gene_schema import (
     validate_gene_expression_order,
 )
 from nsc_mapping import AUTHORITATIVE_NSC_TO_SMILES, AUTHORITATIVE_NSC_TO_DRUG_NAME
+
+
+EXPRESSION_CONVENTION = "nci60_landmark_training_scale"
+
+
+def known_cell_expression(cell_line, store):
+    """Resolve an exact dataset identifier or its established normalized alias."""
+    if not isinstance(cell_line, str) or not cell_line.strip():
+        raise ValueError("Scientific prediction requires an explicit cell-line identifier.")
+    normalized = convert_cell_name(cell_line)
+    for key in (cell_line, normalized, re.sub(r"[^A-Z0-9]", "", normalized.upper())):
+        if key in store:
+            return store[key]
+    raise ValueError(f"Unknown cell line {cell_line!r} in the supplied expression dataset.")
 
 
 class ConflictingInferenceNSCSMILESError(ValueError):
@@ -147,10 +158,27 @@ class SynergyPredictor:
             )
         self.config = config
 
+        # Production checkpoints bind the actual NPZ bytes, including its pathway scaler.
+        if raw_ckpt.get("descriptor_scaler_hash"):
+            if scaler_path is None:
+                scenario_id = raw_ckpt.get("scenario")
+                if scenario_id is None:
+                    raise ValueError(
+                        "Checkpoint records 'descriptor_scaler_hash' without 'scenario' metadata; "
+                        "provide an explicit scaler_path (.npz)."
+                    )
+                scaler_path = os.path.join(
+                    os.path.dirname(checkpoint_path),
+                    f"descriptor_scaler_s{scenario_id}.npz",
+                )
+            if not str(scaler_path).endswith(".npz") or not os.path.isfile(scaler_path):
+                raise ValueError(f"Checkpoint requires its verified descriptor/pathway NPZ scaler: {scaler_path}")
+
         self.model = CancerCombo(self.config)
         expected_context = build_artifact_context(
             self.config,
             train_nsc_ids=train_nsc_ids,
+            feature_store_path=RAW_FEATURE_STORE_PATH if raw_ckpt.get("molecular_feature_store_hash") else None,
             scaler_path=scaler_path if (scaler_path and str(scaler_path).endswith(".npz")) else None,
             dti_path=dti_path,
             pathway_path=pathway_path,
@@ -245,6 +273,7 @@ class SynergyPredictor:
                 raise ValueError("Provided pathway_store must be a non-empty dictionary mapping NSC IDs to 16-D vectors.")
             self.descriptor_scaler.validate_pathway_scaler(context="SynergyPredictor.__init__")
 
+        self._verified_expression_file = cell_gex_dict is None and cell_gex_path is not None
         self.cell_gex_dict = cell_gex_dict
         if self.cell_gex_dict is None and cell_gex_path is not None:
             self.cell_gex_dict = load_nci60_gex(
@@ -276,6 +305,7 @@ class SynergyPredictor:
         cell_line_name: str,
         cell_gex_dict: Optional[Dict[str, np.ndarray]] = None,
         cell_line_gene_names: Optional[Sequence[str]] = None,
+        cell_line_expression_convention: Optional[str] = None,
     ) -> np.ndarray:
         """Resolve a cell-line name (e.g. 'MDA-MB-468' -> 'MDA_N') to its 976-D float32 expression profile."""
         if cell_line_gene_names is not None:
@@ -287,7 +317,31 @@ class SynergyPredictor:
             raise ValueError(
                 "Cell-line expression lookup requires a non-empty cell_gex_dict (passed explicitly or at init)."
             )
-        return lookup_cell_line_gex(cell_line_name, store, target_dim=self.cell_in_dim)
+        values = known_cell_expression(cell_line_name, store)
+        if cell_gex_dict is None and self._verified_expression_file:
+            return self._expression_array(values, (self.cell_in_dim,), self.expected_gene_names,
+                                          EXPRESSION_CONVENTION)
+        return self._expression_array(values, (self.cell_in_dim,), cell_line_gene_names,
+                                      cell_line_expression_convention)
+
+    def _expression_array(self, values, shape, gene_names, convention):
+        """External profiles must already use the NCI-60 training expression scale."""
+        if not isinstance(values, np.ndarray):
+            # Mixed boolean/numeric lists otherwise silently promote booleans to numbers.
+            if any(isinstance(v, (bool, np.bool_)) for v in np.asarray(values, dtype=object).flat):
+                raise ValueError("Gene expression cannot contain boolean values.")
+        raw = np.asarray(values)
+        if raw.dtype.kind not in "iuf":
+            raise ValueError("Gene expression must be real numeric, non-boolean values.")
+        arr = np.asarray(raw, dtype=np.float32)
+        if arr.shape != shape or not np.isfinite(arr).all():
+            raise ValueError(f"Gene expression must be finite with shape {shape}, got {arr.shape}.")
+        if gene_names is None:
+            raise ValueError("External gene expression requires ordered gene identifiers.")
+        self.validate_cell_line_gene_names(gene_names)
+        if convention != EXPRESSION_CONVENTION:
+            raise ValueError(f"External expression must be supplied on the {EXPRESSION_CONVENTION} scale.")
+        return arr
 
     @staticmethod
     def _validate_and_prepare_doses(
@@ -586,6 +640,7 @@ class SynergyPredictor:
         drug_b_m_dti: Optional[float] = None,
         drug_b_m_pathway: Optional[float] = None,
         cell_line_gene_names: Optional[Sequence[str]] = None,
+        cell_line_expression_convention: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Run single-combination prediction, enforcing training pair ordering (Drug1 <= Drug2).
 
@@ -607,16 +662,7 @@ class SynergyPredictor:
         morgan_a, desc_a = self.preprocess_drug(smiles_a)
         morgan_b, desc_b = self.preprocess_drug(smiles_b)
 
-        raw_cell_arr = np.asarray(cell_line_gene_expr)
-        if raw_cell_arr.dtype == np.bool_:
-            raise ValueError("cell_line_gene_expr must be numeric float32 expression values, not boolean.")
-        cell_arr = np.asarray(raw_cell_arr, dtype=np.float32)
-        if cell_arr.shape != (self.cell_in_dim,) or not np.all(np.isfinite(cell_arr)):
-            raise ValueError(
-                f"cell_line_gene_expr must be finite with shape ({self.cell_in_dim},), got {cell_arr.shape}"
-            )
-        if cell_line_gene_names is not None:
-            self.validate_cell_line_gene_names(cell_line_gene_names, context="predict()")
+        cell_arr = self._expression_array(cell_line_gene_expr, (self.cell_in_dim,), cell_line_gene_names, cell_line_expression_convention)
 
         da_arr, db_arr = self._validate_and_prepare_doses(
             doses_a, doses_b, doses_unit=doses_unit, expected_batch_size=None
@@ -703,6 +749,7 @@ class SynergyPredictor:
         drug_b_m_dti_batch: Optional[np.ndarray] = None,
         drug_b_m_pathway_batch: Optional[np.ndarray] = None,
         cell_line_gene_names: Optional[Sequence[str]] = None,
+        cell_line_expression_convention: Optional[str] = None,
     ) -> Dict[str, Any]:
         """Run batched combination prediction using batch MF/MD preprocessing and training pair ordering."""
         n = len(smiles_a_list)
@@ -765,16 +812,7 @@ class SynergyPredictor:
         morgan_a, desc_a = self.preprocess_drugs_batch(smiles_a_list)
         morgan_b, desc_b = self.preprocess_drugs_batch(smiles_b_list)
 
-        raw_cell_batch = np.asarray(cell_line_gene_expr_batch)
-        if raw_cell_batch.dtype == np.bool_:
-            raise ValueError("cell_line_gene_expr_batch must be numeric float32 expression values, not boolean.")
-        cell_arr = np.asarray(raw_cell_batch, dtype=np.float32)
-        if cell_arr.shape != (n, self.cell_in_dim) or not np.all(np.isfinite(cell_arr)):
-            raise ValueError(
-                f"cell_line_gene_expr_batch must be finite with shape ({n}, {self.cell_in_dim}), got {cell_arr.shape}"
-            )
-        if cell_line_gene_names is not None:
-            self.validate_cell_line_gene_names(cell_line_gene_names, context="predict_batch()")
+        cell_arr = self._expression_array(cell_line_gene_expr_batch, (n, self.cell_in_dim), cell_line_gene_names, cell_line_expression_convention)
 
         da_arr, db_arr = self._validate_and_prepare_doses(
             doses_a_batch, doses_b_batch, doses_unit=doses_unit, expected_batch_size=n

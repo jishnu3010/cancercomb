@@ -2,16 +2,16 @@ import os
 for _k in ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"]:
     os.environ[_k] = "1"
 
-from helpers import enforce_single_thread
+from helpers import enforce_single_thread, resolve_device
 enforce_single_thread()
 
 import argparse
 import torch
-import sys
 from train import run_training
 from evaluate import run_evaluation
-from predictor import SynergyPredictor
+from predictor import EXPRESSION_CONVENTION, SynergyPredictor, known_cell_expression
 from dataset import load_nci60_gex, normalize_clean_nsc
+from gene_schema import get_authoritative_gene_names
 from config import load_config
 from logger import setup_logger
 import numpy as np
@@ -26,20 +26,26 @@ def run_prediction_cli(
     drug_name_b: str = None,
     dti_path: str = "data/drug_target_embeddings_2048.xlsx",
     pathway_path: str = "data/drug_pathway_embeddings.xlsx",
+    cell_line: str = None,
+    gex_path: str = "data/features/NCI-60_landmark_gex.csv",
 ):
     logger = setup_logger("CancerCombo Predict CLI")
     if not os.path.exists(checkpoint_path):
-        logger.error(f"Checkpoint not found: {checkpoint_path}")
-        return
+        raise FileNotFoundError(f"Checkpoint not found: {checkpoint_path}")
         
-    m_config, _ = load_config(config_path)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    if not cell_line:
+        raise ValueError("Scientific prediction requires an explicit cell-line identifier.")
+    gex = load_nci60_gex(gex_path)
+    cell_line_gene_expr = known_cell_expression(cell_line, gex)
+    m_config, t_config = load_config(config_path)
+    device = str(resolve_device(getattr(t_config, "device", None)))
     
     predictor = SynergyPredictor(
         checkpoint_path,
         m_config,
         device=device,
         scaler_path=scaler_path,
+        cell_gex_path=gex_path,
         dti_path=dti_path if os.path.exists(dti_path) else None,
         pathway_path=pathway_path if os.path.exists(pathway_path) else None,
     )
@@ -63,12 +69,6 @@ def run_prediction_cli(
         "Drug B",
     )
 
-    gex_path = os.path.join("data", "features", "NCI-60_landmark_gex.csv")
-    if os.path.exists(gex_path):
-        gex_dict = load_nci60_gex(gex_path, target_dim=m_config.cell_in_dim)
-        cell_line_gene_expr = gex_dict.get("MCF7", next(iter(gex_dict.values())))
-    else:
-        cell_line_gene_expr = np.random.randn(m_config.cell_in_dim).astype(np.float32)
     doses_a = np.array([0.0, 0.1, 1.0, 10.0], dtype=np.float32)
     doses_b = np.array([0.0, 0.2, 2.0, 20.0], dtype=np.float32)
     
@@ -77,6 +77,8 @@ def run_prediction_cli(
         smiles_a=smiles_a,
         smiles_b=smiles_b,
         cell_line_gene_expr=cell_line_gene_expr,
+        cell_line_expression_convention=EXPRESSION_CONVENTION,
+        cell_line_gene_names=get_authoritative_gene_names(),
         doses_a=doses_a,
         doses_b=doses_b,
         doses_unit="uM",
@@ -145,6 +147,7 @@ def main():
     parser.add_argument("--drug_name_a", type=str, default=None, help="Optional Drug A name for pair ordering when nsc_a is omitted")
     parser.add_argument("--drug_name_b", type=str, default=None, help="Optional Drug B name for pair ordering when nsc_b is omitted")
     
+    parser.add_argument("--cell_line", help="Required NCI-60 cell identifier for prediction")
     args = parser.parse_args()
     
     if args.mode == "train":
@@ -161,6 +164,7 @@ def main():
             args.checkpoint,
             config_path=args.config,
             scaler_path=args.scaler,
+            cell_line=args.cell_line,
             nsc_a=args.nsc_a,
             nsc_b=args.nsc_b,
             drug_name_a=args.drug_name_a,

@@ -13,7 +13,7 @@ for _k in [
 ]:
     os.environ[_k] = "1"
 
-from helpers import enforce_single_thread
+from helpers import enforce_single_thread, resolve_artifact_path, resolve_device
 
 enforce_single_thread()
 
@@ -375,10 +375,18 @@ def evaluate_from_exported_predictions(
     output_dir: os.PathLike | str = "results/drug_category_analysis",
     min_surfaces: int = 5,
     top_k_ratio: float = 0.1,
+    max_samples: Optional[int] = None,
     plot_title: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Run six-category evaluation directly on a CSV exported by export_scenario_predictions.py."""
-    df = pd.read_csv(predictions_csv)
+    df = pd.read_csv(
+        predictions_csv,
+        dtype={"Drug1_NSC": str, "Drug2_NSC": str, "Cell_Line": str},
+    )
+    if max_samples is not None and max_samples > 0:
+        df = df.head(max_samples).copy()
+    if df.empty:
+        raise ValueError(f"Exported predictions CSV '{predictions_csv}' contains no rows.")
     pred_cols = [f"Pred_V_d1_{r}_d2_{c}" for r in range(4) for c in range(4)]
     true_cols = [f"True_V_d1_{r}_d2_{c}" for r in range(4) for c in range(4)]
     missing = [c for c in ("Drug1_NSC", "Drug2_NSC", "Cell_Line", *pred_cols, *true_cols) if c not in df.columns]
@@ -433,7 +441,7 @@ def run_category_evaluation(
         raise FileNotFoundError(f"Requested checkpoint missing: {checkpoint_path}")
 
     m_config, t_config = load_config(config_path)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = str(resolve_device(getattr(t_config, "device", None)))
     eval_batch_size = int(batch_size) if batch_size is not None else int(getattr(t_config, "batch_size", 128))
 
     split_path = get_scenario_split_path(scenario)
@@ -464,9 +472,20 @@ def run_category_evaluation(
     }
     validate_mapping_against_dataset(mapping, eval_nscs, raise_on_missing=False, raise_on_unverified=False)
 
-    dti_path = getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx")
+    dti_path = resolve_artifact_path(
+        getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx"),
+        ("data/drug_target_embeddings_2048.xlsx", "data/drug_target_embeddings_2048.csv"),
+    )
     dti_store = load_dti_embeddings(dti_path)
-    pathway_path = getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx")
+    pathway_path = resolve_artifact_path(
+        getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx"),
+        (
+            "data/drug_pathway_embeddings.xlsx",
+            "data/drug_pathway_embeddings.csv",
+            "data/drug_pathway_embeddings_16.xlsx",
+            "data/drug_pathway_embeddings_16.csv",
+        ),
+    )
     pathway_store = load_pathway_embeddings(pathway_path)
     drug_features = load_precomputed_drug_features(RAW_FEATURE_STORE_PATH, config=m_config)
 
@@ -620,6 +639,7 @@ def main() -> None:
             output_dir=args.output_dir,
             min_surfaces=args.min_surfaces,
             top_k_ratio=args.top_k_ratio,
+            max_samples=args.max_samples,
         )
     else:
         run_category_evaluation(

@@ -1,7 +1,6 @@
 """Tests verifying DeepSynBa cell-line normalization, MDA-MB-468 -> MDA_N lookup, and training/inference parity."""
 
 import os
-import zipfile
 
 import numpy as np
 import pandas as pd
@@ -9,6 +8,7 @@ import pytest
 import torch
 
 from cancercombo import CancerCombo
+from gene_schema import get_authoritative_gene_names
 from config import load_config
 from dataset import (
     DescriptorScaler,
@@ -302,12 +302,12 @@ def test_training_and_inference_cell_lookup_parity_with_mda_mb_468(tmp_path):
     np.testing.assert_array_equal(inf_vec, predictor.resolve_cell_line_expression("MDA_N"))
 
     d_m = np.array(recs[0]["doses_a"], dtype=np.float32)
-    out_468 = predictor.predict(smi_b, smi_a, inf_vec, d_m, d_m, doses_unit="M", nsc_a=nsc_b, nsc_b=nsc_a)
+    out_468 = predictor.predict(smi_b, smi_a, inf_vec, d_m, d_m, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="M", nsc_a=nsc_b, nsc_b=nsc_a)
     assert out_468["predicted_viability_matrix"].shape == (4, 4)
 
 
 def test_updated_splits_recover_mda_mb_468_as_mda_n():
-    """Verify active scenario splits include all 284,954 surfaces across 60 cells with 4,792 MDA_N records."""
+    """Verify active scenario splits include all 251,682 surfaces across 60 cells with 4,238 MDA_N records."""
     s3_csv = os.path.join(ROOT_DIR, "data", "splits", "scenario3_drug_60_20_20.csv")
     raw_pt = os.path.join(ROOT_DIR, "data", "features", "ecfp4_1024_raw", "drug_features_ecfp4_1024_raw.pt")
     s3_npz = os.path.join(ROOT_DIR, "checkpoints", "drugcell_crossattention", "descriptor_scaler_s3.npz")

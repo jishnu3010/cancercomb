@@ -20,11 +20,10 @@ import os
 for _k in ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS"]:
     os.environ[_k] = "1"
 
-from helpers import enforce_single_thread
+from helpers import enforce_single_thread, resolve_artifact_path, resolve_device
 enforce_single_thread()
 
 import argparse
-import sys
 import torch
 import numpy as np
 import pandas as pd
@@ -65,29 +64,13 @@ def export_predictions(
 
     # 1. Validate checkpoint path
     if not os.path.exists(checkpoint_path):
-        # Check standard alternative paths
-        alt_paths = [
-            os.path.join("checkpoints", "scenario1", "cancercombo_best.ckpt"),
-            os.path.join("checkpoints", "drugcell_crossattention", "cancercombo_best.ckpt"),
-            os.path.join("checkpoints", "drugcell_bio", "cancercombo_best.ckpt"),
-            os.path.join("checkpoints", "cancercombo_best.ckpt"),
-        ]
-        found = False
-        for alt in alt_paths:
-            if os.path.exists(alt):
-                checkpoint_path = alt
-                found = True
-                break
-        if not found:
-            raise FileNotFoundError(
-                f"Checkpoint not found at '{checkpoint_path}'. Train the model first or provide a valid --checkpoint."
-            )
+        raise FileNotFoundError(f"Requested checkpoint missing: {checkpoint_path}")
 
     logger.info(f"Using checkpoint: {checkpoint_path}")
 
     # 2. Load configurations and resolve scenario artifacts BEFORE checkpoint validation
     m_config, t_config = load_config(config_path)
-    device = "cuda" if torch.cuda.is_available() else "cpu"
+    device = str(resolve_device(getattr(t_config, "device", None)))
     logger.info(f"Compute device: {device}")
 
     # 3. Resolve scenario split CSV
@@ -101,9 +84,14 @@ def export_predictions(
         target_split_id = split_map[split_type]
         eval_df = split_df[split_df["split"] == target_split_id].copy()
         logger.info(f"Selected split '{split_type}' (split == {target_split_id}) with {len(eval_df)} rows.")
-    else:
+    elif split_type == "all":
         eval_df = split_df.copy()
         logger.info(f"Selected all splits with {len(eval_df)} rows.")
+    else:
+        raise ValueError(f"Unsupported split_type {split_type!r}. Choose from 'train', 'val', 'test', 'all'.")
+
+    if eval_df.empty:
+        raise ValueError(f"No rows found for split_type={split_type!r} in '{split_csv_path}'.")
 
     if max_samples is not None and max_samples > 0:
         eval_df = eval_df.head(max_samples)
@@ -115,38 +103,28 @@ def export_predictions(
     records = parse_dataframe_to_records(eval_df, known_gex_dict=cell_features)
     logger.info(f"Parsed {len(records)} combination records for inference.")
 
-    dti_path = "data/drug_target_embeddings_2048.xlsx"
+    dti_path = resolve_artifact_path(
+        getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx"),
+        ("data/drug_target_embeddings_2048.xlsx", "data/drug_target_embeddings_2048.csv"),
+    )
     dti_store = load_dti_embeddings(dti_path)
 
-    pathway_path = getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx")
-    if not os.path.exists(pathway_path):
-        for candidate in [
+    pathway_path = resolve_artifact_path(
+        getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx"),
+        (
             "data/drug_pathway_embeddings.xlsx",
             "data/drug_pathway_embeddings.csv",
             "data/drug_pathway_embeddings_16.xlsx",
-            "data/drug_pathway_embeddings_16.csv"
-        ]:
-            if os.path.exists(candidate):
-                pathway_path = candidate
-                break
+            "data/drug_pathway_embeddings_16.csv",
+        ),
+    )
     pathway_store = load_pathway_embeddings(pathway_path)
 
     drug_features = load_precomputed_drug_features(RAW_FEATURE_STORE_PATH, config=m_config)
 
     # Resolve DescriptorScaler
     train_nscs, _, _ = extract_scenario_nscs(split_df)
-    ckpt_dir = getattr(t_config, "checkpoint_dir", "checkpoints/drugcell_crossattention")
-    scaler_path = get_scenario_scaler_path(ckpt_dir, scenario)
-    if not os.path.exists(scaler_path):
-        for alt_s in [
-            os.path.join("checkpoints", "drugcell_crossattention", f"descriptor_scaler_s{scenario}.npz"),
-            os.path.join(os.path.dirname(checkpoint_path), f"descriptor_scaler_s{scenario}.npz"),
-            os.path.join("checkpoints", "scenario1", f"descriptor_scaler_s{scenario}.npz")
-        ]:
-            if os.path.exists(alt_s):
-                scaler_path = alt_s
-                break
-
+    scaler_path = get_scenario_scaler_path(os.path.dirname(checkpoint_path), scenario)
     desc_scaler = load_descriptor_scaler(scaler_path, train_nsc_ids=train_nscs)
     logger.info(f"Loaded DescriptorScaler from: {scaler_path}")
 

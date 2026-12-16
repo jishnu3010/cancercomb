@@ -55,46 +55,19 @@ def get_authoritative_descriptor_names() -> List[str]:
     return list(_validated_names)  # type: ignore[arg-type]
 
 
-def validate_descriptor_schema(
-    *,
-    check_rdkit_version: bool = False,
-    raise_on_mismatch: bool = True,
-) -> List[str]:
-    """Validate that the current RDKit installation produces the authoritative descriptor schema.
-
-    Checks performed:
-      1. RDKit version matches EXPECTED_RDKIT_VERSION (warning only when check_rdkit_version=False).
-      2. Number of available descriptors >= EXPECTED_DESCRIPTOR_COUNT.
-      3. The first EXPECTED_DESCRIPTOR_COUNT descriptor names are exactly as expected (SHA256 check).
-
-    Returns:
-        List[str]: The validated ordered list of EXPECTED_DESCRIPTOR_COUNT descriptor names.
-
-    Raises:
-        RuntimeError: If any check fails and raise_on_mismatch is True.
-    """
+def validate_descriptor_schema() -> List[str]:
+    """Require the feature-store RDKit release and ordered descriptor definitions."""
     global _validation_done, _validated_names
-
+    if rdkit.__version__ != EXPECTED_RDKIT_VERSION:
+        raise RuntimeError(
+            f"RDKit version mismatch: expected {EXPECTED_RDKIT_VERSION}, found {rdkit.__version__}. "
+            "Install the pinned requirements before generating or consuming molecular features."
+        )
     with _lock:
         if _validation_done and _validated_names is not None:
             return list(_validated_names)
-
-        errors: List[str] = []
-        warnings: List[str] = []
-
-        # --- Check 1: RDKit version ---
         actual_version = str(rdkit.__version__)
-        if actual_version != EXPECTED_RDKIT_VERSION:
-            msg = (
-                f"RDKit version mismatch: "
-                f"expected '{EXPECTED_RDKIT_VERSION}', "
-                f"found '{actual_version}'. "
-                f"Descriptor ordering may differ — regenerate features and scalers."
-            )
-            if check_rdkit_version:
-                errors.append(msg)
-            else:
-                warnings.append(msg)
+        errors: List[str] = []
 
         # --- Check 2: Descriptor count ---
         all_desc = Descriptors._descList  # type: ignore[attr-defined]
@@ -119,11 +92,6 @@ def validate_descriptor_schema(
                 f"RDKit=={EXPECTED_RDKIT_VERSION} before training."
             )
 
-        # Emit warnings
-        for w in warnings:
-            import warnings as _w
-            _w.warn(f"[descriptor_schema] {w}", RuntimeWarning, stacklevel=3)
-
         # Fail loudly on errors
         if errors:
             full_msg = (
@@ -132,8 +100,7 @@ def validate_descriptor_schema(
                 + "\n\nFix: Ensure rdkit==2025.09.4 is installed and that "
                   "feature stores / scalers were generated with the same environment."
             )
-            if raise_on_mismatch:
-                raise RuntimeError(full_msg)
+            raise RuntimeError(full_msg)
 
         _validated_names = names
         _validation_done = True
@@ -180,15 +147,9 @@ def validate_feature_store_schema(metadata: dict) -> None:
     stored_sha = metadata["descriptor_sha256"]
     stored_count = int(metadata.get("descriptor_count") or metadata.get("n_descriptors", 0))
     stored_rdkit = str(metadata.get("rdkit_version", "unknown"))
-    active_rdkit = str(rdkit.__version__)
-    if stored_rdkit != active_rdkit:
-        import warnings as _w
-        _w.warn(
-            f"RDKit version mismatch during feature store loading: stored '{stored_rdkit}', "
-            f"installed '{active_rdkit}'. Verifying descriptor schema SHA256.",
-            RuntimeWarning,
-            stacklevel=2,
-        )
+    validate_descriptor_schema()
+    if stored_rdkit != EXPECTED_RDKIT_VERSION:
+        raise RuntimeError(f"Feature-store RDKit version {stored_rdkit} differs from {EXPECTED_RDKIT_VERSION}.")
 
     if stored_sha != EXPECTED_DESCRIPTOR_SHA256:
         raise RuntimeError(

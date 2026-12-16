@@ -136,8 +136,8 @@ cancercombo_candidate_c1/
 ├── pooling_validation/                   # Prepared attention/mean YAML snapshots
 ├── data/                                 # Raw ZIP, DTI/Pathway XLSX, GEX CSV, ECFP4 store, LFS splits
 ├── diagnostics/                          # Historical 101-drug missing-modality audit CSVs
-├── docs/                                 # Historical architecture/preprocessing docs
-└── tests/                                # 12 pytest test modules (71 tests total)
+├── docs/                                 # Active architecture specification (ARCHITECTURE.md)
+└── tests/                                # 12 pytest test modules (74 tests total)
 ```
 
 ---
@@ -570,7 +570,7 @@ python -m analysis.category_visualization \
 
 ## 26. Testing
 
-Run the full automated test suite (`71` tests across `12` test modules, covering core model, preprocessing, scalers, attention, training protocol, checkpoint integrity, drug classification, six-category metrics, and visualization):
+Run the full automated test suite (`74` tests across `12` test modules, covering core model, preprocessing, scalers, attention, training protocol, checkpoint integrity, input guards, drug classification, six-category metrics, and visualization):
 
 ```bash
 python -m pytest -v tests

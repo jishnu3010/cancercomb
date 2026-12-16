@@ -5,14 +5,13 @@ import os
 import numpy as np
 import pandas as pd
 import pytest
-import rdkit
 import torch
 from torch.utils.data import DataLoader
 
 from cancercombo import CancerCombo
+from gene_schema import get_authoritative_gene_names
 from config import load_config, get_scenario_split_path
 from dataset import (
-    DescriptorScaler,
     DrugComboDataset,
     extract_scenario_nscs,
     normalize_clean_nsc,
@@ -72,7 +71,8 @@ def test_scenario3_split_integrity_and_unclipped_targets():
     assert not dup_df.duplicated().any()
 
 
-def test_end_to_end_1step_train_eval_predict_smoke(tmp_path):
+@pytest.mark.parametrize("pooling_mode", ["attention", "mean"])
+def test_end_to_end_1step_train_eval_predict_smoke(tmp_path, pooling_mode):
     """Full 1-step smoke test: build stores -> train 1 batch -> save ckpt -> evaluate -> predict uM/M."""
     nscs = ["698037", "702294", "119875"]
     combo_rows = []
@@ -136,6 +136,7 @@ def test_end_to_end_1step_train_eval_predict_smoke(tmp_path):
     )
 
     m_cfg, _ = load_config(os.path.join(ROOT_DIR, "config.yaml"))
+    m_cfg.pooling_mode = pooling_mode
     model = CancerCombo(m_cfg)
     loss_fn = CancerComboLoss()
     opt = torch.optim.AdamW(model.parameters(), lr=1e-4)
@@ -150,7 +151,12 @@ def test_end_to_end_1step_train_eval_predict_smoke(tmp_path):
         batch["drug_b_dti"], batch["drug_b_pathway"], batch["drug_b_m_dti"], batch["drug_b_m_pathway"],
     )
     loss = loss_fn(y_pred, batch["viability"])
+    assert y_pred.shape == batch["viability"].shape
+    assert torch.isfinite(y_pred).all()
     loss.backward()
+    for name, parameter in model.named_parameters():
+        assert parameter.grad is not None and torch.isfinite(parameter.grad).all(), name
+    assert model.drug_cell_attn.q_proj.weight.grad.abs().sum() > 0
     opt.step()
     assert torch.isfinite(loss)
 
@@ -178,7 +184,7 @@ def test_end_to_end_1step_train_eval_predict_smoke(tmp_path):
     out = predictor.predict(
         AUTHORITATIVE_NSC_TO_SMILES["698037"][0],
         AUTHORITATIVE_NSC_TO_SMILES["702294"][0],
-        gex_dict["MCF7"], d_m, d_m, doses_unit="M", nsc_a="698037", nsc_b="702294",
+        gex_dict["MCF7"], d_m, d_m, cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="M", nsc_a="698037", nsc_b="702294",
     )
     mat = out["predicted_viability_matrix"]
     assert mat.shape == (4, 4)

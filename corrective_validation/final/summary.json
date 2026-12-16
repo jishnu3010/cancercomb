@@ -1,0 +1,135 @@
+{
+  "rdkit": "2025.09.4",
+  "checkpoint_sha256": "381de681781b8cdf069bfe700d2c6bf800333ad42c0acce069baf07fec7435e8",
+  "feature_store_sha256": "1d96b34bda72fc9fe94bf781c7f3848990457a1490cebde38beec8b689540636",
+  "splits": {
+    "1": {
+      "train_drugs": 95,
+      "split_sha256": "1b53002a962a30a8bfbd0355743be26ca9bfc42a2861c298411ed42b9c52d623",
+      "fingerprint_mismatches": 0
+    },
+    "2": {
+      "train_drugs": 95,
+      "split_sha256": "cb18791194f642f8da98d875efbf059b8c99846b86b144c709ca80cea478975e",
+      "expression_overlap": [
+        0,
+        0,
+        0
+      ],
+      "fingerprint_mismatches": 0
+    },
+    "3": {
+      "train_drugs": 57,
+      "split_sha256": "a818c2d23b8b0eca0992e31c53fe8d4e745bdb082cdff88ced48cf1fc4d7567a",
+      "fingerprint_mismatches": 0
+    }
+  },
+  "trainable_parameters": {
+    "attention": 5915400,
+    "mean": 5783304
+  },
+  "parity": {
+    "mismatched_input_types": [],
+    "input_max": 0.0,
+    "input_mean": 0.0,
+    "changed_surfaces": 0,
+    "viability_max": 0.0,
+    "viability_mean": 0.0,
+    "viability_rms": 0.0,
+    "median_surface_max": 0.0
+  },
+  "gradient_l2_and_nonzero_rows": {
+    "eval": {
+      "drug_a_morgan": [
+        30.88549041748047,
+        32
+      ],
+      "drug_a_desc": [
+        13.530139923095703,
+        32
+      ],
+      "drug_a_dti": [
+        65.84737396240234,
+        32
+      ],
+      "drug_a_pathway": [
+        5.600090980529785,
+        32
+      ],
+      "drug_b_morgan": [
+        29.3984432220459,
+        32
+      ],
+      "drug_b_desc": [
+        11.084648132324219,
+        32
+      ],
+      "drug_b_dti": [
+        93.67456817626953,
+        32
+      ],
+      "drug_b_pathway": [
+        6.965878963470459,
+        32
+      ],
+      "cell_line": [
+        0.4965992569923401,
+        32
+      ],
+      "doses_a": [
+        2.0747907161712646,
+        32
+      ],
+      "doses_b": [
+        285.9080810546875,
+        32
+      ]
+    },
+    "train": {
+      "drug_a_morgan": [
+        21.707839965820312,
+        32
+      ],
+      "drug_a_desc": [
+        9.684945106506348,
+        32
+      ],
+      "drug_a_dti": [
+        50.878761291503906,
+        22
+      ],
+      "drug_a_pathway": [
+        5.406710624694824,
+        23
+      ],
+      "drug_b_morgan": [
+        18.112619400024414,
+        32
+      ],
+      "drug_b_desc": [
+        7.819464683532715,
+        32
+      ],
+      "drug_b_dti": [
+        59.68965530395508,
+        26
+      ],
+      "drug_b_pathway": [
+        4.728848457336426,
+        23
+      ],
+      "cell_line": [
+        0.42120298743247986,
+        32
+      ],
+      "doses_a": [
+        7.808138847351074,
+        26
+      ],
+      "doses_b": [
+        4204.427734375,
+        32
+      ]
+    }
+  }
+}

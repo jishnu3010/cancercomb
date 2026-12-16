@@ -305,3 +305,9 @@ def test_category_metric_calculations_csv_exports_and_plot(tmp_path):
         f = out_dir / fname
         assert f.is_file() and f.stat().st_size > 0
     pd.testing.assert_frame_equal(rt_res["metrics_df"], metrics_df)
+
+    sub_res = evaluate_from_exported_predictions(
+        exported_csv, output_dir=tmp_path / "out_sub", min_surfaces=1, max_samples=6
+    )
+    assert len(sub_res["predictions_df"]) == 6
+    assert int(sub_res["counts_df"]["surface_count"].sum()) == 6

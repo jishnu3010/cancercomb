@@ -135,6 +135,20 @@ class BiologyAttentionPooling(nn.Module):
         return B, weights
 
 
+class StreamMeanPooling(nn.Module):
+    """Uniform mean over two stream tokens, with optional per-sample availability."""
+
+    def forward(self, first, second, first_mask=None, second_mask=None):
+        tokens = torch.stack((first, second), dim=1)
+        if first_mask is None and second_mask is None:
+            return tokens.mean(dim=1), tokens.new_full(tokens.shape[:2], 0.5)
+
+        valid = torch.stack((first_mask.reshape(-1), second_mask.reshape(-1)), dim=1) > 0
+        count = valid.sum(dim=1, keepdim=True).clamp_min(1)
+        safe_tokens = tokens.masked_fill(~valid.unsqueeze(-1), 0)
+        return safe_tokens.sum(dim=1) / count, valid.to(tokens.dtype) / count
+
+
 class ChemistryAnchoredGatedFusion(nn.Module):
     """Fuses chemistry representation C with biology representation B using chemistry anchor.
     
@@ -205,8 +219,15 @@ class MultimodalDrugEncoder(nn.Module):
         self.dti_enc = DTIEncoder(in_dim=dti_dim, hidden1=getattr(config, "dti_hidden_dim_1", 1024), hidden2=getattr(config, "dti_hidden_dim_2", 512), out_dim=d_model)
         self.pathway_enc = PathwayEncoder(in_dim=pathway_dim, out_dim=d_model, dropout=pathway_enc_dropout)
 
-        self.chem_attn = ChemistryAttentionPooling(d_model=d_model)
-        self.bio_attn = BiologyAttentionPooling(d_model=d_model)
+        mode = getattr(config, "pooling_mode", "attention")
+        if mode == "attention":
+            self.chem_attn = ChemistryAttentionPooling(d_model=d_model)
+            self.bio_attn = BiologyAttentionPooling(d_model=d_model)
+        elif mode == "mean":
+            self.chem_attn = StreamMeanPooling()
+            self.bio_attn = StreamMeanPooling()
+        else:
+            raise ValueError(f"Unknown pooling_mode {mode!r}. Expected 'attention' or 'mean'.")
         self.gated_fusion = ChemistryAnchoredGatedFusion(d_model=d_model)
 
         self.p_dti_drop = getattr(

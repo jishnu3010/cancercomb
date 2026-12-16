@@ -5,7 +5,6 @@ for _k in ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "VECLIB
 from helpers import enforce_single_thread
 enforce_single_thread()
 
-import math
 import numpy as np
 import torch
 from torch.utils.data import DataLoader
@@ -20,7 +19,7 @@ from dataset import DrugComboDataset, load_nci60_gex, load_precomputed_drug_feat
 from cancercombo import CancerCombo
 from evaluate import build_artifact_context, build_checkpoint_metadata, validate_checkpoint_compatibility
 from losses import CancerComboLoss
-from helpers import set_seed
+from helpers import resolve_artifact_path, resolve_device, set_seed
 from logger import setup_logger
 
 import argparse
@@ -178,10 +177,19 @@ def run_training(
     """
     import numpy as np
 
+    m_config, t_config = load_config(config_path)
+    if m_config.pooling_mode == "mean":
+        # Reserve the output directory before the trainer writes the scenario scaler.
+        if not t_config.checkpoint_dir or os.path.realpath(t_config.checkpoint_dir) == os.path.realpath(
+            "checkpoints/drugcell_crossattention"
+        ):
+            raise ValueError("Mean pooling needs a separate checkpoint_dir. Use run_pooling_study.py.")
+        if resume is None:
+            os.makedirs(t_config.checkpoint_dir, exist_ok=False)
+        elif os.path.dirname(os.path.realpath(resume)) != os.path.realpath(t_config.checkpoint_dir):
+            raise ValueError("Resume a mean-pooling checkpoint in its own checkpoint_dir.")
     logger = setup_logger("CancerCombo Train")
     logger.info("Loading configs and setting seed...")
-    
-    m_config, t_config = load_config(config_path)
     if epochs is not None:
         t_config.epochs = epochs
     if seed is not None:
@@ -198,8 +206,9 @@ def run_training(
         f"strict_deterministic_algorithms=False (not forced to preserve CUDA op compatibility)"
     )
     
-    # Configure PyTorch CUDA backends to avoid hangs/deadlocks on GPU container setups
-    if torch.cuda.is_available():
+    # Configure compute device and CUDA backends honoring TrainingConfig.device
+    device = resolve_device(getattr(t_config, "device", None))
+    if device.type == "cuda":
         logger.info("Configuring PyTorch CUDA settings...")
         try:
             torch.backends.cuda.enable_flash_sdp(False)
@@ -259,20 +268,22 @@ def run_training(
             )
 
     from dataset import load_dti_embeddings, load_pathway_embeddings
-    dti_store = load_dti_embeddings("data/drug_target_embeddings_2048.xlsx")
-    pathway_path = getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx")
-    if not os.path.exists(pathway_path):
-        for candidate in [
+    dti_path = resolve_artifact_path(
+        getattr(m_config, "dti_path", "data/drug_target_embeddings_2048.xlsx"),
+        ("data/drug_target_embeddings_2048.xlsx", "data/drug_target_embeddings_2048.csv"),
+    )
+    dti_store = load_dti_embeddings(dti_path)
+    pathway_path = resolve_artifact_path(
+        getattr(m_config, "pathway_path", "data/drug_pathway_embeddings.xlsx"),
+        (
             "data/drug_pathway_embeddings.xlsx",
             "data/drug_pathway_embeddings.csv",
             "data/drug_pathway_embeddings_16.xlsx",
-            "data/drug_pathway_embeddings_16.csv"
-        ]:
-            if os.path.exists(candidate):
-                pathway_path = candidate
-                break
+            "data/drug_pathway_embeddings_16.csv",
+        ),
+    )
     pathway_store = load_pathway_embeddings(pathway_path)
-    logger.info(f"Loaded DTI embeddings for {len(dti_store)} keys from data/drug_target_embeddings_2048.xlsx.")
+    logger.info(f"Loaded DTI embeddings for {len(dti_store)} keys from {dti_path}.")
     logger.info(f"Loaded Pathway embeddings for {len(pathway_store)} keys from {pathway_path}.")
 
     # Fit DescriptorScaler + Pathway scaler strictly on TRAIN drugs using common fit_scenario_scaler
@@ -305,7 +316,7 @@ def run_training(
         train_nsc_ids=scenario_train_nscs,
         feature_store_path=feature_store_path,
         scaler_path=scaler_save_path,
-        dti_path="data/drug_target_embeddings_2048.xlsx",
+        dti_path=dti_path,
         pathway_path=pathway_path,
         gex_path="data/features/NCI-60_landmark_gex.csv",
         seed=t_config.seed,
@@ -394,7 +405,7 @@ def run_training(
         f"batch_size={t_config.batch_size} num_workers={num_workers}"
     )
     
-    accelerator = "gpu" if torch.cuda.is_available() else "cpu"
+    accelerator = "gpu" if device.type == "cuda" else "cpu"
     logger.info(f"Starting Native PyTorch Training Engine on {accelerator.upper()} for {t_config.epochs} epochs...")
     if len(train_loader) == 0:
         logger.error(
@@ -407,7 +418,6 @@ def run_training(
     import numpy as np
     import time
 
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     net = CancerCombo(m_config).to(device)
     loss_fn = CancerComboLoss(ranking_seed=ranking_seed)
     opt_name = getattr(t_config, "optimizer_name", "AdamW").lower()
@@ -592,7 +602,7 @@ def run_training(
         lr_str = f"{current_lr:.12e}"
 
         epoch_time = time.time() - epoch_start_time
-        gpu_mem_mb = (torch.cuda.max_memory_allocated(device) / (1024 * 1024)) if torch.cuda.is_available() else 0.0
+        gpu_mem_mb = (torch.cuda.max_memory_allocated(device) / (1024 * 1024)) if device.type == "cuda" else 0.0
 
         ckpt_meta = build_checkpoint_metadata(m_config, prep_config, artifact_context=artifact_context)
         if v_rmse < best_val_rmse:
@@ -634,7 +644,7 @@ def run_training(
         logger.info(
             f"Epoch [{epoch}/{t_config.epochs}] Complete | Time: {epoch_time:.2f}s | "
             f"Train Loss: {train_loss:.4f} (MSE: {train_mse:.4f}, Rank: {train_rank:.4f}) | "
-            f"Val MSE: {v_mse:.4f} | Val RMSE: {v_rmse:.4f} | Val Pearson: {v_pearson:.4f} | "
+            f"Val Loss: {val_loss:.4f} | Val MSE: {v_mse:.4f} | Val RMSE: {v_rmse:.4f} | Val Pearson: {v_pearson:.4f} | "
             f"Val Spearman: {v_spearman:.4f} | Best Val RMSE: {best_val_rmse:.4f} (Ep {best_epoch}) | "
             f"ES Patience: {early_stopper.counter}/{early_stopper.patience} | LR = {lr_str}"
         )

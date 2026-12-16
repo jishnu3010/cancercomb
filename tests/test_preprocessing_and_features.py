@@ -1,14 +1,11 @@
 """Phase 3 & 4 tests: Molecular preprocessing, 200-D descriptors, schema checks, and feature equivalence."""
 
-import logging
 import os
-import tempfile
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 import pytest
-import rdkit
 from rdkit import Chem
 from rdkit.Chem import rdMolDescriptors
 import torch
@@ -22,17 +19,14 @@ from dataset import (
     load_nci60_gex,
     load_pathway_embeddings,
     load_precomputed_drug_features,
-    save_descriptor_scaler,
 )
 from descriptor_schema import (
     EXPECTED_DESCRIPTOR_COUNT,
     EXPECTED_DESCRIPTOR_SHA256,
-    EXPECTED_RDKIT_VERSION,
     _compute_descriptor_sha256,
     get_authoritative_descriptor_names,
     validate_descriptor_schema,
     validate_feature_store_schema,
-    validate_scaler_schema,
 )
 from nsc_mapping import AUTHORITATIVE_NSC_TO_SMILES
 from precompute_molecular_features import extract_unique_drugs, precompute_molecular_features
@@ -124,8 +118,8 @@ def test_ecfp4_and_200d_descriptor_configuration():
     assert "Uncharger" in meta["standardisation"]["uncharger"]
 
 
-def test_descriptor_schema_and_rdkit_warning():
-    """Descriptor schema enforces 200-D order & SHA256; RDKit version diff warns instead of failing."""
+def test_descriptor_schema_and_rdkit_rejection():
+    """Descriptor order, SHA256 and the producing RDKit release must all match."""
     names = validate_descriptor_schema()
     assert len(names) == EXPECTED_DESCRIPTOR_COUNT == 200
     assert _compute_descriptor_sha256(names) == EXPECTED_DESCRIPTOR_SHA256
@@ -134,7 +128,7 @@ def test_descriptor_schema_and_rdkit_warning():
     prep = MolecularPreprocessor()
     valid_meta = get_preprocessing_metadata(preprocessor=prep)
     valid_meta["rdkit_version"] = "0.0.0-simulated-upgrade"
-    with pytest.warns(RuntimeWarning, match="RDKit version mismatch"):
+    with pytest.raises(RuntimeError, match="Feature-store RDKit version"):
         validate_feature_store_schema(valid_meta)
 
     bad_meta = dict(get_preprocessing_metadata(preprocessor=prep), descriptor_sha256="wrong_sha")
@@ -198,7 +192,7 @@ def test_collision_detection_across_distinct_nscs(tmp_path):
 
 
 def test_real_dataset_universe_and_duplicate_check():
-    """Verify 101 unique drugs, 23 modified by LFC+Uncharger, and 0 duplicate vectors in active store."""
+    """Verify 95 unique active drugs, 21 modified by LFC+Uncharger, and 0 duplicate vectors in active store."""
     s3_csv = os.path.join(ROOT_DIR, "data", "splits", "scenario3_drug_60_20_20.csv")
     feat_pt = os.path.join(ROOT_DIR, "data", "features", "ecfp4_1024_raw", "drug_features_ecfp4_1024_raw.pt")
     if not os.path.exists(s3_csv) or not os.path.exists(feat_pt):
@@ -359,12 +353,12 @@ def test_cache_validation_rejects_bad_radius_or_policy(tmp_path):
 
 
 def test_all_101_drugs_precomputed_vs_live_parity_raw_imputed_scaled():
-    """Verify exact equality across all 101 drugs: Morgan FP, raw 200-D (incl. BertzCT), imputed, and scaled."""
+    """Verify exact equality across all 95 active drugs: Morgan FP, raw 200-D (incl. BertzCT), imputed, and scaled."""
     raw_pt = os.path.join(ROOT_DIR, "data", "features", "ecfp4_1024_raw", "drug_features_ecfp4_1024_raw.pt")
     s3_csv = os.path.join(ROOT_DIR, "data", "splits", "scenario3_drug_60_20_20.csv")
     s3_npz = os.path.join(ROOT_DIR, "checkpoints", "drugcell_crossattention", "descriptor_scaler_s3.npz")
     if not all(os.path.exists(p) for p in (raw_pt, s3_csv, s3_npz)):
-        pytest.skip("Real 101-drug dataset/feature/scaler artifacts absent")
+        pytest.skip("Real 95-drug dataset/feature/scaler artifacts absent")
 
     from dataset import extract_scenario_nscs
     drugs = extract_unique_drugs(s3_csv)

@@ -100,3 +100,41 @@ def set_seed(seed: int = 42, deterministic_cudnn: bool = True) -> None:
     if hasattr(torch.backends, "cudnn"):
         torch.backends.cudnn.benchmark = False
         torch.backends.cudnn.deterministic = bool(deterministic_cudnn)
+
+
+def resolve_device(requested_device: str | None = None) -> torch.device:
+    """Resolve a PyTorch compute device honoring config preference with safe CPU fallback."""
+    if requested_device is None or not str(requested_device).strip():
+        return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    req = str(requested_device).strip()
+    if req.lower() == "cpu":
+        return torch.device("cpu")
+
+    if req.lower().startswith("cuda"):
+        if not torch.cuda.is_available():
+            return torch.device("cpu")
+        if req.lower() == "cuda":
+            return torch.device("cuda")
+        try:
+            dev = torch.device(req)
+            idx = 0 if dev.index is None else int(dev.index)
+            if idx < 0 or idx >= torch.cuda.device_count():
+                return torch.device("cuda" if torch.cuda.device_count() > 0 else "cpu")
+            return dev
+        except Exception:
+            return torch.device("cpu")
+
+    return torch.device(req)
+
+
+def resolve_artifact_path(primary_path: str | None, fallback_candidates: list[str] | tuple[str, ...]) -> str:
+    """Resolve an artifact path using configured primary path first, then ordered fallbacks."""
+    if primary_path and os.path.exists(primary_path):
+        return primary_path
+    for candidate in fallback_candidates:
+        if candidate and os.path.exists(candidate):
+            return candidate
+    if primary_path:
+        return primary_path
+    return fallback_candidates[0] if fallback_candidates else ""

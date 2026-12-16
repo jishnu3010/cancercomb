@@ -12,6 +12,7 @@ from blocks.multimodal_drug_encoder import MultimodalDrugEncoder
 from blocks.prediction_heads import CancerComboPredictionHeads
 import blocks.prediction_heads as ph_module
 from cancercombo import CancerCombo
+from gene_schema import get_authoritative_gene_names
 from config import RAW_FEATURE_STORE_PATH, load_config
 from evaluate import build_checkpoint_metadata, load_checkpoint_strictly, validate_checkpoint_compatibility
 from losses import CancerComboLoss
@@ -292,7 +293,7 @@ def test_progressive_prediction_heads_architecture_bounds_grads_and_ckpt_compat(
     out = predictor.predict(
         smiles_a="CCO", smiles_b="CC(=O)O",
         cell_line_gene_expr=np.zeros(976, dtype=np.float32),
-        doses_a=[0.0, 0.1, 1.0, 10.0], doses_b=[0.0, 0.1, 1.0, 10.0], doses_unit="uM",
+        doses_a=[0.0, 0.1, 1.0, 10.0], doses_b=[0.0, 0.1, 1.0, 10.0], cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM",
         drug_name_a="DrugA", drug_name_b="DrugB",
         drug_a_dti=np.zeros(2048, dtype=np.float32), drug_a_pathway=np.zeros(16, dtype=np.float32),
         drug_b_dti=np.zeros(2048, dtype=np.float32), drug_b_pathway=np.zeros(16, dtype=np.float32),

@@ -7,10 +7,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, TensorDataset
 
-from cancercombo import CancerCombo
+from gene_schema import get_authoritative_gene_names
 from config import load_config
-from dataset import DescriptorScaler, save_descriptor_scaler
-from evaluate import build_checkpoint_metadata
 from helpers import set_seed
 from losses import CancerComboLoss
 from predictor import SynergyPredictor
@@ -158,7 +156,7 @@ def test_val_rmse_checkpoint_selection_scheduler_early_stopping_and_inference(tm
         cell_line_gene_expr=np.zeros(976, dtype=np.float32),
         doses_a=[0.0, 0.1, 1.0, 10.0],
         doses_b=[0.0, 0.1, 1.0, 10.0],
-        doses_unit="uM",
+        cell_line_expression_convention="nci60_landmark_training_scale", cell_line_gene_names=get_authoritative_gene_names(), doses_unit="uM",
         drug_name_a="DrugA",
         drug_name_b="DrugB",
         drug_a_dti=np.zeros(2048, dtype=np.float32),
