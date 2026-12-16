@@ -116,7 +116,6 @@ cancercombo_candidate_c1/
 │
 ├── run_pooling_study.py                  # Paired attention vs. mean pooling experiment runner
 ├── verify_pooling_parity.py              # 95-drug feature & 32-surface parity verifier
-├── verify_scenario3_split_comprehensive.py # Legacy 101-drug split verifier (historical)
 │
 ├── drug_classification/                  # Verified 95-NSC drug class & 6-category pair mapping
 │   ├── __init__.py

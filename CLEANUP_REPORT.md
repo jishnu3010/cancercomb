@@ -20,6 +20,7 @@ All removals were verified prior to deletion against repository-wide imports, Ma
 | `corrective_validation/initial_suite.log` | Temporary log | 1 | 2,564 | Intermediate failed pytest log; unreferenced; superseded by `corrective_validation/suite.log` |
 | `corrective_validation/collection_retry.log` | Temporary log | 1 | 1,324 | Intermediate pytest collection error log; unreferenced; superseded by `corrective_validation/suite.log` |
 | `corrective_validation/after/` (`descriptors.csv`, `summary.json`) | Duplicate directory | 2 | 35,271 | Byte-for-byte SHA256 duplicate of `corrective_validation/final/{descriptors.csv,summary.json}` with 0 repository references |
+| `verify_scenario3_split_comprehensive.py` | Obsolete verification script | 1 | 13,793 | Hardcoded legacy 101-drug (`280,162` rows) SHA256/counts; fails on active 95-drug splits (`251,682` rows); 0 callers/imports |
 
 **Total Files Removed:** `83` files across `5` directories + `3` standalone log files  
 **Approximate Disk Space Recovered:** `2,480,431` bytes (`2,422.30 KB` / `~2.37 MB`)

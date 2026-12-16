@@ -39,7 +39,6 @@ from helpers import enforce_single_thread
 enforce_single_thread()
 
 import sys
-import re
 import argparse
 import logging
 import zipfile
@@ -49,11 +48,9 @@ import pandas as pd
 import numpy as np
 from typing import Dict, Any, List, Tuple, Union, Optional
 
-import rdkit
 from rdkit import Chem
 from config import RAW_FEATURE_STORE_PATH
 from preprocessor import (
-    MolecularPreprocessor,
     PROTECTED_METALS,
     generate_molecular_features,
     get_preprocessing_metadata,
@@ -65,6 +62,7 @@ from dataset import (
     save_descriptor_scaler,
     compute_nsc_hash,
     load_precomputed_drug_features,
+    normalize_clean_nsc,
 )
 
 logging.basicConfig(
@@ -73,21 +71,6 @@ logging.basicConfig(
     handlers=[logging.StreamHandler(sys.stdout)]
 )
 logger = logging.getLogger("FeaturePrecomputer")
-
-
-def normalize_clean_nsc(nsc: Any) -> str:
-    """Normalize raw NSC ID (int, float, or NSC-prefixed string) to clean identifier string."""
-    if nsc is None:
-        return ""
-    if isinstance(nsc, float) and np.isnan(nsc):
-        return ""
-    raw = str(nsc).strip()
-    if not raw or raw.lower() in ("nan", "none"):
-        return ""
-    cleaned = re.sub(r'^(NSC[-_]?)', '', raw, flags=re.IGNORECASE).strip()
-    if re.fullmatch(r'\d+\.0+', cleaned):
-        cleaned = cleaned.split('.', 1)[0]
-    return cleaned
 
 
 class ConflictingNSCSMILESError(ValueError):
@@ -441,45 +424,6 @@ def extract_unique_drugs(input_path: str, use_canonical: bool = False) -> Dict[s
     return nsc_map
 
 
-def extract_drugs_and_train_nscs(input_path: str, split_csv: Optional[str] = None) -> Tuple[Dict[str, str], List[str]]:
-    """Legacy compatibility helper extracting drugs and optional training NSCs if an explicit split_csv is provided.
-    
-    NOTE: NEVER silently falls back to any scenario split file if split_csv is not provided.
-    """
-    nsc_map = extract_unique_drugs(input_path)
-    train_nsc_set = set()
-
-    split_df = None
-    if split_csv and os.path.exists(split_csv):
-        split_df = pd.read_csv(split_csv)
-    else:
-        # Check if the input file itself contains a split column
-        try:
-            if input_path.endswith(".zip"):
-                with zipfile.ZipFile(input_path, "r") as z:
-                    dfs = [pd.read_csv(z.open(f)) for f in z.namelist() if f.endswith(".csv")]
-                    if dfs and "split" in dfs[0].columns:
-                        split_df = pd.concat(dfs, ignore_index=True)
-            else:
-                raw_head = pd.read_csv(input_path, nrows=5)
-                if "split" in raw_head.columns:
-                    split_df = pd.read_csv(input_path)
-        except Exception:
-            pass
-
-    if split_df is not None and "split" in split_df.columns:
-        train_rows = split_df[split_df["split"] == 1]
-        for col in ["nsc_a", "nsc_b", "Drug1_NSC_ID", "Drug2_NSC_ID", "drug1", "drug2"]:
-            if col in train_rows.columns:
-                for val in train_rows[col].dropna():
-                    clean_k = normalize_clean_nsc(val)
-                    if clean_k and clean_k in nsc_map:
-                        train_nsc_set.add(clean_k)
-
-    train_nsc_list = sorted(list(train_nsc_set))
-    return nsc_map, train_nsc_list
-
-
 def generate_standardization_audit_csv(
     input_csv: str,
     audit_csv_path: str = "molecular_standardization_audit.csv",
@@ -659,34 +603,6 @@ def fit_scenario_scaler(
     save_descriptor_scaler(scaler, scaler_output, train_nsc_ids=train_nsc_list)
     logger.info(f"Successfully saved scenario-specific DescriptorScaler to '{scaler_output}' (Hash: {compute_nsc_hash(train_nsc_list)[:12]}...).")
     return scaler
-
-
-def precompute_and_save_pipeline(
-    input_csv: str,
-    output_file: str,
-    scaler_output: Optional[str] = None,
-    split_csv: Optional[str] = None,
-    morgan_bits: int = 1024,
-    morgan_radius: int = 2,
-    n_descriptors: int = 200,
-    pathway_store: Optional[Dict[str, Any]] = None,
-):
-    """Complete pipeline: generates generic feature store, and optionally fits scenario scaler if split_csv provided."""
-    feature_store = precompute_molecular_features(
-        input_csv=input_csv,
-        output_file=output_file,
-        morgan_bits=morgan_bits,
-        morgan_radius=morgan_radius,
-        n_descriptors=n_descriptors
-    )
-
-    if scaler_output is not None and split_csv is not None:
-        fit_scenario_scaler(
-            split_csv=split_csv,
-            feature_store_or_path=feature_store,
-            scaler_output=scaler_output,
-            pathway_store=pathway_store,
-        )
 
 
 def main():

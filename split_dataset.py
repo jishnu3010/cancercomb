@@ -26,7 +26,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 from typing import Tuple, List, Set, Dict, Any, Optional
-from dataset import match_cell_line, load_nci60_gex, normalize_clean_nsc
+from dataset import load_nci60_gex, normalize_clean_nsc
 
 # Set up logger
 logging.basicConfig(

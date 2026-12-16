@@ -57,7 +57,6 @@ from drug_classification.classify_drugs import (
     validate_mapping_against_dataset,
 )
 from drug_classification.pair_category import (
-    ALL_CATEGORY_LABELS,
     SIX_CATEGORIES,
     UNCLASSIFIED_CATEGORY,
     annotate_records_categories,
