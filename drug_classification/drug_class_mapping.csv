@@ -1,0 +1,96 @@
+nsc_id,drug_name,drug_class,source,verification_status
+740,Methotrexate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Antimetabolite / Antifolate),verified
+750,Busulfan,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Alkylating Agent),verified
+752,Thioguanine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Antimetabolite),verified
+755,Mercaptopurine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Antimetabolite),verified
+1390,Allopurinol,Other,NCI Drug Dictionary; DrugBank (Xanthine Oxidase Inhibitor / Supportive Care),verified
+3053,Dactinomycin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Antitumor Antibiotic),verified
+3088,Chlorambucil,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+6396,Thiotepa,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Alkylating Agent),verified
+8806,Melphalan,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+9706,Triethylenemelamine,Chemotherapy,NCI Drug Dictionary; PubChem (Alkylating Agent),verified
+13875,Altretamine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Alkylating-Like Cytotoxic Agent),verified
+14229,Quinacrine hydrochloride,Other,NCI Drug Dictionary; DrugBank (Repurposed Aminoacridine / NF-kB Modulator),verified
+18509,Aminolevulinic acid hydrochloride,Other,NCI Drug Dictionary; FDA Label (Photodynamic Therapy Photosensitizer Precursor),verified
+19893,Fluorouracil,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Pyrimidine Antimetabolite),verified
+24559,Plicamycin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Antitumor Antibiotic),verified
+25154,Pipobroman,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Alkylating-Like Antiproliferative Agent),verified
+26271,Cyclophosphamide,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+26980,Mitomycin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Bioreductive Alkylating Antitumor Antibiotic),verified
+27640,Floxuridine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Pyrimidine Nucleoside Antimetabolite),verified
+32065,Hydroxyurea,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Ribonucleotide Reductase Inhibitor / Antimetabolite),verified
+34462,Uracil mustard,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+38721,Mitotane,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx; FDA Label (Adrenocorticolytic Cytotoxic Agent),verified
+45923,Methoxsalen,Other,NCI Drug Dictionary; FDA Label (PUVA Photochemotherapy Photosensitizer),verified
+49842,Vinblastine sulfate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Vinca Alkaloid Antimitotic),verified
+63878,Cytarabine hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Pyrimidine Nucleoside Antimetabolite),verified
+66847,Thalidomide,Other,NCI Drug Dictionary; NCI SEER*Rx (Immunomodulatory Imide / Antiangiogenic Agent),verified
+67574,Vincristine sulfate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Vinca Alkaloid Antimitotic),verified
+71423,Megestrol acetate,Other,NCI Drug Dictionary; NCI SEER*Rx (Progestin Hormonal Therapy),verified
+79037,Lomustine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrosourea Alkylating Agent),verified
+82151,Daunorubicin hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Anthracycline Topoisomerase II Inhibitor),verified
+102816,Azacitidine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Hypomethylating Pyrimidine Nucleoside Antimetabolite),verified
+105014,Cladribine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Nucleoside Antimetabolite),verified
+109724,Ifosfamide,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+118218,2-Fluoro Ara-A,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Fludarabine / Purine Nucleoside Antimetabolite),verified
+119875,Cisplatin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Platinum DNA-Crosslinking Agent),verified
+122758,Tretinoin,Other,NCI Drug Dictionary; NCI SEER*Rx (Retinoid Differentiation Therapy),verified
+122819,Teniposide,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Epipodophyllotoxin Topoisomerase II Inhibitor),verified
+123127,Doxorubicin hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Anthracycline Topoisomerase II Inhibitor),verified
+125066,Bleomycin sulfate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Glycopeptide Antitumor Antibiotic),verified
+125973,Paclitaxel,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Taxane Microtubule Stabilizer),verified
+127716,Decitabine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Hypomethylating Cytidine Antimetabolite),verified
+138783,bendamustine hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard Alkylating Agent),verified
+141540,Etoposide,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Epipodophyllotoxin Topoisomerase II Inhibitor),verified
+169780,Dexrazoxane,Other,NCI Drug Dictionary; NCI SEER*Rx (Iron-Chelating Cardioprotective Ancillary Agent),verified
+180973,Tamoxifen citrate,Other,NCI Drug Dictionary; NCI SEER*Rx (Selective Estrogen Receptor Modulator Hormonal Therapy),verified
+218321,Pentostatin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Antimetabolite / ADA Inhibitor),verified
+226080,Sirolimus,Targeted,NCI Drug Dictionary; DrugBank (mTOR Kinase Inhibitor),verified
+241240,Carboplatin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Platinum DNA-Crosslinking Agent),verified
+246131,Valrubicin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Anthracycline Topoisomerase II Inhibitor),verified
+266046,Oxaliplatin,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Platinum DNA-Crosslinking Agent),verified
+279836,Mitoxantrone,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Anthracenedione Topoisomerase II Inhibitor),verified
+296961,Amifostine,Other,NCI Drug Dictionary; NCI SEER*Rx (Cytoprotective Thiol Ancillary Agent),verified
+362856,Temozolomide,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Imidazolotetrazine Alkylating Agent),verified
+369100,Imiquimod,Other,NCI Drug Dictionary; FDA Label (TLR7/8 Agonist Immunomodulator),verified
+409962,Carmustine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrosourea Alkylating Agent),verified
+606869,Clofarabine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Nucleoside Antimetabolite),verified
+608210,Vinorelbine tartrate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Vinca Alkaloid Antimitotic),verified
+609699,Topotecan hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Camptothecin Topoisomerase I Inhibitor),verified
+613327,Gemcitabine hydrochloride,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Pyrimidine Nucleoside Antimetabolite),verified
+628503,Docetaxel,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Taxane Microtubule Stabilizer),verified
+673596,7-Ethyl-10-hydroxycamptothecin,Chemotherapy,NCI Drug Dictionary; DrugBank (SN-38 Active Irinotecan Metabolite / Topoisomerase I Inhibitor),verified
+681239,Bortezomib,Targeted,NCI Drug Dictionary; FDA Label (26S Proteasome Inhibitor),verified
+686673,Nelarabine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Purine Nucleoside Antimetabolite),verified
+698037,Pemetrexed Disodium,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Antifolate Antimetabolite),verified
+701852,Vorinostat,Targeted,NCI Drug Dictionary; FDA Label (Histone Deacetylase Inhibitor),verified
+702294,Estramustine phosphate sodium,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Nitrogen Mustard-Estradiol Cytotoxic Conjugate),verified
+712807,Capecitabine,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Fluoropyrimidine Antimetabolite Prodrug),verified
+713563,Exemestane,Other,NCI Drug Dictionary; NCI SEER*Rx (Steroidal Aromatase Inhibitor Hormonal Therapy),verified
+715055,Gefitinib,Targeted,NCI Drug Dictionary; FDA Label (EGFR Tyrosine Kinase Inhibitor),verified
+718781,Erlotinib hydrochloride,Targeted,NCI Drug Dictionary; FDA Label (EGFR Tyrosine Kinase Inhibitor),verified
+719276,Fulvestrant,Other,NCI Drug Dictionary; NCI SEER*Rx (Selective Estrogen Receptor Degrader Hormonal Therapy),verified
+719344,Anastrozole,Other,NCI Drug Dictionary; NCI SEER*Rx (Nonsteroidal Aromatase Inhibitor Hormonal Therapy),verified
+719345,Letrozole,Other,NCI Drug Dictionary; NCI SEER*Rx (Nonsteroidal Aromatase Inhibitor Hormonal Therapy),verified
+719627,Celecoxib,Other,NCI Drug Dictionary; DrugBank (Selective COX-2 NSAID),verified
+721517,Zoledronic acid,Other,NCI Drug Dictionary; FDA Label (Bisphosphonate Bone-Resorption Inhibitor),verified
+732517,Dasatinib,Targeted,NCI Drug Dictionary; FDA Label (BCR-ABL / Src Family Kinase Inhibitor),verified
+733504,Everolimus,Targeted,NCI Drug Dictionary; FDA Label (mTOR Kinase Inhibitor),verified
+737754,Pazopanib hydrochloride,Targeted,NCI Drug Dictionary; FDA Label (VEGFR/PDGFR/c-Kit Multi-Kinase Inhibitor),verified
+743414,Imatinib mesylate,Targeted,NCI Drug Dictionary; FDA Label (BCR-ABL / c-Kit / PDGFR Kinase Inhibitor),verified
+745750,Lapatinib ditosylate,Targeted,NCI Drug Dictionary; FDA Label (EGFR / HER2 Tyrosine Kinase Inhibitor),verified
+747599,Nilotinib,Targeted,NCI Drug Dictionary; FDA Label (BCR-ABL Tyrosine Kinase Inhibitor),verified
+747971,Sorafenib tosylate,Targeted,NCI Drug Dictionary; FDA Label (RAF / VEGFR / PDGFR Multi-Kinase Inhibitor),verified
+747972,Lenalidomide,Other,NCI Drug Dictionary; NCI SEER*Rx (Immunomodulatory Imide / CRBN Modulator),verified
+747973,Ixabepilone,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Epothilone B Analog Microtubule Stabilizer),verified
+747974,Raloxifene hydrochloride,Other,NCI Drug Dictionary; NCI SEER*Rx (Selective Estrogen Receptor Modulator Hormonal Therapy),verified
+749226,Abiraterone,Other,NCI Drug Dictionary; NCI SEER*Rx (CYP17A1 Androgen Biosynthesis Inhibitor Hormonal Therapy),verified
+750690,Sunitinib (free base),Targeted,NCI Drug Dictionary; FDA Label (VEGFR / PDGFR / c-Kit / FLT3 Multi-Kinase Inhibitor),verified
+754143,Romidepsin,Targeted,NCI Drug Dictionary; FDA Label (Histone Deacetylase Inhibitor),verified
+754230,pralatrexate,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Antifolate Antimetabolite),verified
+755986,Vismodegib,Targeted,NCI Drug Dictionary; FDA Label (Smoothened / Hedgehog Pathway Inhibitor),verified
+756645,Crizotinib,Targeted,NCI Drug Dictionary; FDA Label (ALK / MET / ROS1 Tyrosine Kinase Inhibitor),verified
+757441,Axitinib,Targeted,NCI Drug Dictionary; FDA Label (VEGFR-1/2/3 Tyrosine Kinase Inhibitor),verified
+760766,Vandetanib,Targeted,NCI Drug Dictionary; FDA Label (VEGFR / EGFR / RET Tyrosine Kinase Inhibitor),verified
+761432,Cabazitaxel,Chemotherapy,NCI Drug Dictionary; NCI SEER*Rx (Taxane Microtubule Stabilizer),verified
+763371,Ruxolitinib,Targeted,NCI Drug Dictionary; FDA Label (JAK1 / JAK2 Tyrosine Kinase Inhibitor),verified
