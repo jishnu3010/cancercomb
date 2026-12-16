@@ -2,7 +2,6 @@ __pycache__/
 .pytest_cache/
 *.py[cod]
 *.log
-checkpoints/
 data/features/nci60_landmark_genes_976.txt
 .venv/
 .venv*/
