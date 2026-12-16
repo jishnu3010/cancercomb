@@ -1,0 +1,8 @@
+category,surface_count,point_count,fraction_of_surfaces,unique_drug_pairs,unique_cell_lines,status,min_surfaces_threshold,statistical_note
+Chemotherapy–Chemotherapy,16877,270032,0.3339004847165892,291,60,ok,5,Sufficient sample size for category-level evaluation.
+Chemotherapy–Targeted,11468,183488,0.22688693243644278,196,60,ok,5,Sufficient sample size for category-level evaluation.
+Chemotherapy–Other,13157,210512,0.260302700563854,224,60,ok,5,Sufficient sample size for category-level evaluation.
+Targeted–Targeted,2118,33888,0.041903254525670196,36,60,ok,5,Sufficient sample size for category-level evaluation.
+Targeted–Other,4918,78688,0.09729943614600851,84,60,ok,5,Sufficient sample size for category-level evaluation.
+Other–Other,2007,32112,0.039707191611435357,34,60,ok,5,Sufficient sample size for category-level evaluation.
+Unclassified,0,0,0.0,0,0,empty,5,Empty category (0 surfaces); all metrics withheld to avoid misleading values.
